@@ -23,6 +23,7 @@ var _open_button: Button
 var _blackout_button: Button
 var _grid_check: CheckBox
 var _auto_reveal_check: CheckBox
+var _vision_spin: SpinBox
 var _calibrated_button: Button
 
 
@@ -156,6 +157,7 @@ func _set_preview(data: SceneData) -> void:
 	_view.set_scene(map_scene)
 	_grid_check.set_pressed_no_signal(data.grid_visible if data else false)
 	_auto_reveal_check.set_pressed_no_signal(data.auto_reveal if data else false)
+	_vision_spin.set_value_no_signal(data.vision_cells if data else 8.0)
 	_refresh_scene_list()
 	_update_status()
 
@@ -316,13 +318,22 @@ func _build_toolbar() -> Control:
 		["Nebel aufdecken", MapView.Tool.REVEAL],
 		["Nebel verhüllen", MapView.Tool.HIDE],
 		["Ping", MapView.Tool.PING],
+		["Wand", MapView.Tool.WALL],
+		["Klippe", MapView.Tool.CLIFF],
+		["Wand/Klippe löschen", MapView.Tool.BARRIER_ERASE],
 	]
+	var tips := {
+		MapView.Tool.WALL: "Klicken setzt Punkte (rastet auf Ecken und Kantenmitten, mit Alt frei).\nDoppelklick oder Enter beendet die Wand, Esc verwirft sie.",
+		MapView.Tool.CLIFF: "Klippenkante zeichnen wie eine Wand. Die kurzen Striche zeigen bergab:\nVon oben sieht man hinab (je näher an der Kante, desto mehr), von unten nicht hinauf.\nKlick auf eine bestehende Klippe dreht ihre Richtung um.",
+		MapView.Tool.BARRIER_ERASE: "Klick auf eine Wand oder Klippe entfernt den ganzen Linienzug.",
+	}
 	for entry: Array in tools:
 		var button := Button.new()
 		button.text = entry[0]
 		button.toggle_mode = true
 		button.button_group = group
 		button.button_pressed = entry[1] == MapView.Tool.SELECT
+		button.tooltip_text = tips.get(entry[1], "")
 		button.pressed.connect(func() -> void: _view.tool = entry[1])
 		bar.add_child(button)
 
@@ -440,19 +451,45 @@ func _build_side_panel() -> Control:
 	# Nebel
 	box.add_child(_heading("Nebel"))
 	_auto_reveal_check = CheckBox.new()
-	_auto_reveal_check.text = "Spielerfiguren decken Nebel auf"
+	_auto_reveal_check.text = "Dynamische Sicht (Sichtlinien)"
+	_auto_reveal_check.tooltip_text = "Spielerfiguren sehen bis zur nächsten Wand. Gegner außerhalb ihrer Sicht\nverschwinden vom TV, bereits Erkundetes bleibt abgedunkelt sichtbar."
 	_auto_reveal_check.toggled.connect(func(on: bool) -> void:
 		if _preview_scene():
 			_preview_scene().set_auto_reveal(on))
 	box.add_child(_auto_reveal_check)
+	var range_row := HBoxContainer.new()
+	range_row.add_child(_label("Sichtweite"))
+	_vision_spin = SpinBox.new()
+	_vision_spin.min_value = 1
+	_vision_spin.max_value = 60
+	_vision_spin.step = 0.5
+	_vision_spin.suffix = " Felder"
+	_vision_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_vision_spin.value_changed.connect(func(value: float) -> void:
+		if _preview_scene():
+			_preview_scene().set_vision_cells(value))
+	range_row.add_child(_vision_spin)
+	box.add_child(range_row)
+	var cliff_row := HBoxContainer.new()
+	cliff_row.add_child(_label("Neue Klippen"))
+	var cliff_spin := SpinBox.new()
+	cliff_spin.min_value = 0.5
+	cliff_spin.max_value = 100
+	cliff_spin.step = 0.5
+	cliff_spin.value = _view.cliff_height_cells
+	cliff_spin.suffix = " Felder hoch"
+	cliff_spin.tooltip_text = "Höhe der Klippen, die du als Nächstes zeichnest. 1 Feld = 5 ft.\nJe höher die Klippe, desto näher muss man an die Kante, um hinabzusehen."
+	cliff_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cliff_spin.value_changed.connect(func(value: float) -> void: _view.cliff_height_cells = value)
+	cliff_row.add_child(cliff_spin)
+	box.add_child(cliff_row)
 	var fog_row := HBoxContainer.new()
 	fog_row.add_child(_button("Alles aufdecken", func() -> void:
 		if _preview_scene():
 			_preview_scene().fog.fill(true)))
 	fog_row.add_child(_button("Alles verhüllen", func() -> void:
 		if _preview_scene():
-			_preview_scene().fog.fill(false)
-			_preview_scene().reveal_around_pcs()))
+			_preview_scene().reset_fog()))
 	box.add_child(fog_row)
 
 	return panel

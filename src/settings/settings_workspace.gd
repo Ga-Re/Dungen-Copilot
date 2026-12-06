@@ -1,5 +1,5 @@
 extends ScrollContainer
-## Arbeitsbereich „Einstellungen". Bisher: die TV-Kalibrierung über ein Prüfquadrat.
+## Arbeitsbereich „Einstellungen": TV-Kalibrierung über ein Prüfquadrat und Video-Dekodierung.
 ##
 ## Ablauf: Auf dem TV erscheint ein weißes Quadrat mit bekannter Kantenlänge in Pixeln. Der DM
 ## misst es mit dem Lineal und trägt die Länge ein. Daraus ergibt sich, wie viele Pixel ein
@@ -17,6 +17,7 @@ var _measured_spin: SpinBox
 var _cell_spin: SpinBox
 var _result: Label
 var _reset_button: Button
+var _hw_check: CheckBox
 var _filling := false
 
 
@@ -75,6 +76,7 @@ func _refresh() -> void:
 	var measured := float(Library.get_setting("tv_square_mm", 0.0))
 	if measured > 0.0:
 		_measured_spin.value = measured
+	_hw_check.set_pressed_no_signal(Library.get_setting("video_hw_decode", true))
 	_filling = false
 
 	var calibrated := PlayerWindow.is_calibrated()
@@ -154,6 +156,21 @@ func _build_ui() -> void:
 	_reset_button.pressed.connect(_reset)
 	box.add_child(_reset_button)
 	box.add_child(_text("Angewendet wird der Maßstab unter „Spiel leiten“ mit dem Knopf „Maßstabsgetreu“. Die Kalibrierung gilt für diesen TV in dieser Auflösung. Nach einem Wechsel von TV oder Auflösung neu messen."))
+
+
+	var video_title := Label.new()
+	video_title.text = "Animierte Karten"
+	video_title.add_theme_font_size_override("font_size", 24)
+	video_title.custom_minimum_size.y = 64
+	video_title.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	box.add_child(video_title)
+	_hw_check = CheckBox.new()
+	_hw_check.text = "Hardware-Dekodierung verwenden (VideoToolbox)"
+	_hw_check.toggled.connect(func(on: bool) -> void:
+		Library.set_setting("video_hw_decode", on)
+		Library.apply_video_settings())
+	box.add_child(_hw_check)
+	box.add_child(_text("Spart Rechenleistung bei großen Videokarten. Falls eine animierte Karte flackert, falsche Farben zeigt oder gar nicht läuft, hier abschalten. Die Änderung gilt für Karten, die danach geöffnet werden."))
 
 
 func _spin(parent: Control, text: String, minimum: float, maximum: float, step: float, suffix: String, on_changed: Callable) -> SpinBox:

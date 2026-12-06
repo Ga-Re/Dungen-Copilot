@@ -24,6 +24,11 @@ var _world_to_mask := 1.0
 var _save_path := ""
 var _dirty := false
 var _save_timer: Timer
+var _materials: Array[ShaderMaterial] = []
+var _vision_sprite: Sprite2D
+var _vision_enabled := false
+var _ops_drawn := false
+var _accumulate_frames := 0
 
 
 func setup(map_size: Vector2, save_path: String) -> void:
@@ -44,6 +49,15 @@ func setup(map_size: Vector2, save_path: String) -> void:
 	_painter = _Painter.new()
 	_mask_vp.add_child(_painter)
 
+	# Addiert die aktuelle Sicht auf die Erkundet-Maske (siehe set_vision).
+	_vision_sprite = Sprite2D.new()
+	_vision_sprite.centered = false
+	_vision_sprite.visible = false
+	var add_material := CanvasItemMaterial.new()
+	add_material.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	_vision_sprite.material = add_material
+	_mask_vp.add_child(_vision_sprite)
+
 	_save_timer = Timer.new()
 	_save_timer.one_shot = true
 	_save_timer.wait_time = SAVE_DELAY
@@ -62,6 +76,7 @@ func setup(map_size: Vector2, save_path: String) -> void:
 		rect.size = map_size
 		rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		rect.material = mat
+		_materials.append(mat)
 		rect.visibility_layer = target[0]
 		add_child(rect)
 
@@ -73,6 +88,34 @@ func setup(map_size: Vector2, save_path: String) -> void:
 		_pending.append([Vector2.ZERO, -1.0, Color.WHITE, ImageTexture.create_from_image(saved)])
 	else:
 		fill(false)
+
+
+## Verbindet den Nebel mit der dynamischen Sicht der Szene.
+func set_vision(vision: VisionLayer) -> void:
+	_vision_sprite.texture = vision.texture
+	_vision_sprite.scale = Vector2(_mask_vp.size) * vision.texel
+	for mat in _materials:
+		mat.set_shader_parameter("vision", vision.texture)
+		mat.set_shader_parameter("vision_texel", vision.texel)
+
+
+func set_vision_enabled(on: bool) -> void:
+	_vision_enabled = on
+	_vision_sprite.visible = on
+	for mat in _materials:
+		mat.set_shader_parameter("use_vision", on)
+	accumulate()
+
+
+## Übernimmt, was die Spielerfiguren gerade sehen, dauerhaft in die Erkundet-Maske.
+func accumulate() -> void:
+	if not _vision_enabled:
+		return
+	# Zwei Frames, damit die frisch gerenderte Sichtmaske sicher angekommen ist.
+	_accumulate_frames = 2
+	_dirty = true
+	if is_inside_tree():
+		_save_timer.start()
 
 
 func reveal_circle(world_pos: Vector2, world_radius: float) -> void:
@@ -101,6 +144,8 @@ func flush() -> void:
 func _queue(op: Array) -> void:
 	_pending.append(op)
 	_dirty = true
+	if _vision_enabled:
+		_accumulate_frames = 2
 	if is_inside_tree():
 		_save_timer.start()
 
@@ -112,12 +157,24 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
-	if _pending.is_empty():
-		return
-	_painter.ops = _pending
-	_pending = []
-	_painter.queue_redraw()
-	_mask_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	var render := false
+	if not _pending.is_empty():
+		_painter.ops = _pending
+		_pending = []
+		_painter.queue_redraw()
+		_ops_drawn = true
+		render = true
+	elif _ops_drawn:
+		# Pinselstriche nur einmal zeichnen: Die Maske wird nie geleert, spätere
+		# Durchläufe würden sie sonst erneut auftragen.
+		_painter.ops = []
+		_painter.queue_redraw()
+		_ops_drawn = false
+	if _accumulate_frames > 0:
+		_accumulate_frames -= 1
+		render = true
+	if render:
+		_mask_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 func _save_async() -> void:

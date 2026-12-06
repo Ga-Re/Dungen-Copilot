@@ -71,6 +71,7 @@ func _ready() -> void:
 	if campaigns.is_empty():
 		DemoContent.seed(self)
 	_restore_active()
+	apply_video_settings()
 
 	get_tree().auto_accept_quit = false
 
@@ -246,6 +247,11 @@ func import_filter() -> String:
 
 func map_file_path(map: MapEntry) -> String:
 	return _map_dir(map.id).path_join(map.file)
+
+
+## Reicht die Einstellung zur Hardware-Dekodierung an das Addon weiter (wirkt auf neu geöffnete Videos).
+func apply_video_settings() -> void:
+	OS.set_environment("GD_HWVIDEO_VT", "1" if get_setting("video_hw_decode", true) else "0")
 
 
 ## Endlos laufender Videostream für eine Datei (nur wenn video_supported()).

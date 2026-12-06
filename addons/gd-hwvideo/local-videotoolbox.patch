@@ -1,0 +1,16 @@
+diff --git a/src/ffmpeg/hw_video_decoder.cpp b/src/ffmpeg/hw_video_decoder.cpp
+index 5e46aa5..bed15dc 100644
+--- a/src/ffmpeg/hw_video_decoder.cpp
++++ b/src/ffmpeg/hw_video_decoder.cpp
+@@ -114,7 +114,10 @@ bool HwVideoDecoder::open(const AVCodecParameters* codecpar, bool hw_accel) {
+ 
+     // Try hardware acceleration on macOS
+ #ifdef ENABLE_VIDEOTOOLBOX
+-    if (hw_accel) {
++    // Local patch: GD_HWVIDEO_VT=1 lets VideoToolbox be tried for these codecs too.
++    const char *vt_env = std::getenv("GD_HWVIDEO_VT");
++    const bool vt_forced = vt_env && vt_env[0] == '1';
++    if (hw_accel && !vt_forced) {
+         // VideoToolbox: historically unreliable for some codecs in this project; prefer software for them.
+         switch (codecpar->codec_id) {
+             case AV_CODEC_ID_PRORES:

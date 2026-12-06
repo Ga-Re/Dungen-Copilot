@@ -34,6 +34,20 @@ die gewählte Session unter „Spiel leiten".
 - Bild oder Video ins Fenster ziehen: Es wird in die Kartenbibliothek importiert und als neue Szene
   in die aktive Session gelegt.
 
+**Dynamische Sicht:** Mit „Wand" Wände setzen (Klick = Punkt, Doppelklick oder Enter =
+fertig, Esc = verwerfen; rastet auf Ecken und Kantenmitten, mit Alt frei). Spielerfiguren sehen bis
+zur eingestellten Sichtweite und nur bis zur nächsten Wand. Auf dem TV ist Unerkundetes im Nebel,
+bereits Erkundetes bleibt abgedunkelt sichtbar, und Gegner außerhalb der aktuellen Sicht werden
+ausgeblendet. Der DM sieht immer alles. Ohne „Dynamische Sicht" gilt der Nebel rein manuell (Pinsel).
+
+**Klippen:** Mit „Klippe" die Oberkante wie eine Wand zeichnen. Die kurzen Striche an der Linie
+zeigen bergab (in Zeichenrichtung rechts); ein Klick mit dem Klippen-Werkzeug auf eine vorhandene
+Klippe dreht sie um. Von unten blockiert die Klippe die Sicht wie eine Wand. Von oben sieht man
+hinab, aber direkt hinter der Kante liegt ein toter Streifen: Er ist so breit wie der Abstand der
+Figur zur Kante mal Klippenhöhe in Feldern (Augenhöhe = 1 Feld). Wer an der Kante steht, sieht bis
+ganz nach unten. Die Höhe neuer Klippen wird rechts unter „Nebel" eingestellt. „Wand/Klippe
+löschen" entfernt beides per Klick. Pro Szene werden bis zu 128 Klippenabschnitte ausgewertet.
+
 | Bedienung in der Karte | |
 |---|---|
 | Mausrad / Pinch | Zoomen |
@@ -64,13 +78,18 @@ Godot spielt selbst nur Ogg Theora. MP4/WebM übernimmt das Addon unter `addons/
 ([Quelle](https://codeberg.org/gllm/gd-hwvideo), MIT; mitgeliefertes FFmpeg LGPL 2.1+). Es liegt als
 fertiger Build für macOS (Apple Silicon) im Repo; auf anderen Plattformen startet die App ohne
 Video-Unterstützung. Unterstützte Codecs: H.264, HEVC, VP8, VP9, ProRes. AV1 geht nicht (dafür
-müsste zusätzlich dav1d eingebaut werden). Dekodiert wird in Software: Das Addon schaltet
-VideoToolbox auf dem Mac derzeit selbst ab.
+müsste zusätzlich dav1d eingebaut werden).
+
+Das Original schaltet die Hardware-Dekodierung (VideoToolbox) auf dem Mac für alle gängigen Codecs
+ab. Der Build hier enthält deshalb einen kleinen Patch (`addons/gd-hwvideo/local-videotoolbox.patch`):
+Mit der Umgebungsvariable `GD_HWVIDEO_VT=1` wird VideoToolbox doch verwendet. Die App setzt sie
+anhand der Einstellung „Hardware-Dekodierung" (Standard: an). Im Test sparte das rund 40 % CPU-Zeit.
 
 Neu bauen (Stand Commit `e13b123`, braucht Xcode Command Line Tools und `scons`):
 
 ```sh
 git clone https://codeberg.org/gllm/gd-hwvideo && cd gd-hwvideo
+git apply /pfad/zum/projekt/addons/gd-hwvideo/local-videotoolbox.patch
 git submodule update --init --depth 1 extern/godot-cpp extern/ffmpeg
 (cd extern/ffmpeg && ./configure --prefix="$PWD/../ffmpeg-install/macos-arm64" --arch=arm64 --cc=clang \
   --enable-shared --disable-static --enable-pic --disable-programs --disable-doc --disable-network \
@@ -98,9 +117,16 @@ zeigt `macos.debug.arm64` hier ebenfalls auf die Release-Bibliothek.
 - `src/maps/` – Arbeitsbereich „Karten" (Kartenbibliothek)
 - `src/settings/` – Arbeitsbereich „Einstellungen" (TV-Kalibrierung)
 - `src/map/` – gemeinsame Bausteine: Kartendarstellung (`map_backdrop`), Pan/Zoom-Ansicht (`pan_zoom_view`)
-- `src/play/` – Szene (`map_scene`), Nebel (`fog_layer`), DM-Ansicht (`map_view`), TV-Fenster (`player_window`)
+- `src/play/` – Szene (`map_scene`), Nebel (`fog_layer`), Sicht (`vision_layer`), DM-Ansicht (`map_view`),
+  TV-Fenster (`player_window`)
 - `src/shaders/` – Nebel, Raster und die prozeduralen Demo-Karten
 
 Beide Fenster laufen in einem Prozess. Jede Szene lebt in einer eigenen `World2D`; DM-Ansicht und
 TV-Fenster rendern dieselbe Welt mit eigener Kamera. Was nur der DM sieht (versteckte Figuren,
 durchsichtiger Nebel) und was nur die Spieler sehen (deckender Nebel), regeln Sichtbarkeits-Layer.
+
+Die dynamische Sicht läuft auf der GPU: Pro Spielerfigur steht ein 2D-Licht mit Schatten in einem
+kleinen Render-Target, die Wände sind Schattenwerfer. Die so entstehende Sichtmaske lesen der
+Nebel-Shader und die Figuren; sie wird außerdem laufend in die gespeicherte Erkundet-Maske addiert.
+Klippen rechnet der Shader der beleuchteten Fläche (`vision_lit.gdshader`) pro Pixel aus: Schneidet
+der Sichtstrahl eine Klippenkante, entscheidet der Strahlensatz, ob der Punkt im toten Streifen liegt.
