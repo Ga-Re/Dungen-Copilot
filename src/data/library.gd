@@ -695,26 +695,52 @@ static func creature_search_text(c: Dictionary) -> String:
 	return " ".join(parts).to_lower()
 
 
+## Regelwerk-Ausgaben, die mitgeliefert werden: ID -> Anzeigename.
+const EDITIONS := {"2024": "D&D 2024 (SRD 5.2)", "2014": "D&D 2014 (SRD 5.1)"}
+
+
+## Die in den Einstellungen gewählte Ausgabe des Regelwerks.
+func rules_edition() -> String:
+	var edition := String(get_setting("rules_edition", "2024"))
+	return edition if EDITIONS.has(edition) else "2024"
+
+
+## Wechselt das Regelwerk und lädt Bestiarium und Kompendium neu (`srd_loaded` feuert danach).
+func set_rules_edition(edition: String) -> void:
+	if not EDITIONS.has(edition) or edition == rules_edition():
+		return
+	set_setting("rules_edition", edition)
+	run_async(_load_srd_task)
+
+
 func _load_srd_task() -> void:
-	var loaded_creatures: Variant = JSON.parse_string(FileAccess.get_file_as_string(SRD_DIR.path_join("creatures.json")))
-	var loaded_entries: Variant = JSON.parse_string(FileAccess.get_file_as_string(SRD_DIR.path_join("compendium.json")))
-	if not loaded_creatures is Array:
-		loaded_creatures = []
+	var edition := rules_edition()
+	var loaded_entries: Variant = JSON.parse_string(FileAccess.get_file_as_string(SRD_DIR.path_join(edition).path_join("compendium.json")))
 	if not loaded_entries is Array:
 		loaded_entries = []
 	# Suchtext einmal im Hintergrund vorbereiten (Schlüssel "_s", klein geschrieben).
 	for entry: Dictionary in loaded_entries:
 		entry["_s"] = ("%s %s %s" % [entry.get("title", ""), entry.get("sub", ""), entry.get("text", "")]).to_lower()
-	for entry: Dictionary in loaded_creatures:
-		entry["_s"] = creature_search_text(entry)
-	_srd_done.call_deferred(loaded_creatures, loaded_entries)
+	# Kreaturen beider Ausgaben laden: Figuren in alten Szenen verweisen weiter auf ihre Vorlage.
+	# Aufgelistet wird nur die gewählte Ausgabe.
+	var listed: Array = []
+	var index := {}
+	for id: String in EDITIONS:
+		var loaded: Variant = JSON.parse_string(FileAccess.get_file_as_string(SRD_DIR.path_join(id).path_join("creatures.json")))
+		if not loaded is Array:
+			continue
+		for entry: Dictionary in loaded:
+			index[entry["id"]] = entry
+			if id == edition:
+				entry["_s"] = creature_search_text(entry)
+				listed.append(entry)
+	_srd_done.call_deferred(listed, loaded_entries, index)
 
 
-func _srd_done(loaded_creatures: Array, loaded_entries: Array) -> void:
+func _srd_done(loaded_creatures: Array, loaded_entries: Array, index: Dictionary) -> void:
 	srd_creatures = loaded_creatures
 	srd_entries = loaded_entries
-	for entry: Dictionary in srd_creatures:
-		_srd_index[entry["id"]] = entry
+	_srd_index = index
 	srd_ready = true
 	srd_loaded.emit()
 

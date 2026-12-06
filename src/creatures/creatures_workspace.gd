@@ -1,5 +1,5 @@
 extends Workspace
-## Arbeitsbereich „Kreaturen": Bestiarium (SRD 5.1) und eigene NSCs – Händler, Dorfbewohner,
+## Arbeitsbereich „Kreaturen": Bestiarium (SRD der gewählten Ausgabe) und eigene NSCs – Händler, Dorfbewohner,
 ## Gegner, Monster. Mitte: Suchfeld und Liste. Links der Browser, rechts der Wertekasten.
 ## SRD-Einträge sind fest; „Duplizieren" macht daraus eine eigene, bearbeitbare Kreatur.
 
@@ -177,7 +177,7 @@ func _refresh() -> void:
 	_browser.set_categories([
 		{"id": "", "label": "Alle", "icon": "book", "count": all.size()},
 		{"id": "own", "label": "Eigene NSCs", "icon": "user", "count": Library.creatures.items.size(), "children": roles},
-		{"id": "srd", "label": "SRD 5.1", "icon": "dragon", "count": Library.srd_creatures.size(), "children": types},
+		{"id": "srd", "label": "SRD 5.2" if Library.rules_edition() == "2024" else "SRD 5.1", "icon": "dragon", "count": Library.srd_creatures.size(), "children": types},
 	])
 
 

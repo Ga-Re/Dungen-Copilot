@@ -233,7 +233,7 @@ func _show(id: String) -> void:
 		ribbon.set_disabled("copy", entry.is_empty())
 	if entry.is_empty():
 		_title.text = "Kompendium"
-		_article.text = "[color=#%s]Suche oben nach einem Begriff oder wähle links eine Kategorie. Die Suche durchsucht Titel und den ganzen Text.\n\nDie mitgelieferten Inhalte stammen aus dem SRD 5.1 und sind englisch. Eigene Notizen legst du im Ribbon an.[/color]" % Look.c("fg_dim").to_html(false)
+		_article.text = "[color=#%s]Suche oben nach einem Begriff oder wähle links eine Kategorie. Die Suche durchsucht Titel und den ganzen Text.\n\nDie mitgelieferten Inhalte stammen aus dem SRD (Ausgabe wählbar unter Einstellungen › Regelwerk) und sind englisch. Eigene Notizen legst du im Ribbon an.[/color]" % Look.c("fg_dim").to_html(false)
 		return
 	if entry.has("creature"):
 		_title.text = ""

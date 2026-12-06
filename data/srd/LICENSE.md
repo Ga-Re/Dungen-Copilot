@@ -1,8 +1,9 @@
 # SRD-Daten
 
-Die Dateien in diesem Ordner enthalten Material aus dem **System Reference Document 5.1** („SRD 5.1")
+Die Dateien in diesem Ordner enthalten Material aus dem **System Reference Document 5.1** („SRD 5.1",
+Ordner `2014`) und dem **System Reference Document 5.2** („SRD 5.2", Ordner `2024`)
 von Wizards of the Coast LLC, verfügbar unter https://dnd.wizards.com/resources/systems-reference-document.
-Das SRD 5.1 ist lizenziert unter der Creative Commons Attribution 4.0 International License
+Beide sind lizenziert unter der Creative Commons Attribution 4.0 International License
 (https://creativecommons.org/licenses/by/4.0/legalcode).
 
 Die maschinenlesbare Fassung stammt aus dem Projekt 5e-bits/5e-database

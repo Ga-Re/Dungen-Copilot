@@ -9,13 +9,13 @@ extends Workspace
 const PalettePanel := preload("res://src/play/panels/palette_panel.gd")
 const KINDS := [["", "Alle Assets", "box"], ["image", "Bilder", "image"], ["video", "Videos", "film"],
 		["sound", "Klänge", "sound"], ["composite", "Baugruppen", "layers"]]
-const CATEGORIES := ["Objekt", "Möbel", "Natur", "Figur", "Licht", "Klang", "Effekt", "Baugruppe"]
 const CELL := 70.0
 
 var _catalog: CatalogView
 var _editor: _EditorCanvas
 var _browser: CategoryTree
 var _props: VBoxContainer
+var _filters: FilterBar
 var _file_dialog: FileDialog
 var _preview_player: AudioStreamPlayer
 var _selected := ""
@@ -82,6 +82,12 @@ func _ready() -> void:
 	_catalog.activated.connect(func(_id: String) -> void:
 		ribbon.show_tab(1)
 		on_tab(1))
+	_filters = FilterBar.new()
+	_filters.add_filter("type", "Typ")
+	_filters.add_filter("biome", "Biom")
+	_filters.add_filter("tag", "Tag")
+	_filters.changed.connect(_refresh)
+	_catalog.add_tool(_filters)
 	add_child(_catalog)
 
 	_editor = _EditorCanvas.new()
@@ -192,22 +198,32 @@ func _refresh() -> void:
 	var pick := _browser.current
 	var items: Array = []
 	var by_kind := {}
-	var by_category := {}
+	var by := {"type": {}, "biome": {}, "tag": {}}
 	var all := Library.assets.sorted()
 	for asset: Dictionary in all:
 		var kind := String(asset.get("kind", ""))
 		var category := String(asset.get("category", "Objekt"))
+		var subtype := String(asset.get("subtype", ""))
+		var biome := String(asset.get("biome", ""))
+		var tags: Array = asset.get("tags", [])
 		by_kind[kind] = int(by_kind.get(kind, 0)) + 1
-		by_category[category] = int(by_category.get(category, 0)) + 1
-		if pick.begins_with("cat:"):
-			if category != pick.trim_prefix("cat:"):
-				continue
-		elif not pick.is_empty() and kind != pick:
+		for pair: Array in [["type", [category]], ["biome", [biome]], ["tag", tags]]:
+			for value: String in pair[1]:
+				if not value.is_empty():
+					by[pair[0]][value] = int(by[pair[0]].get(value, 0)) + 1
+		if pick.begins_with("type:") and category != pick.trim_prefix("type:"):
 			continue
-		if not filter.is_empty() and not String(asset["name"]).to_lower().contains(filter) \
-				and not ", ".join(asset.get("tags", [])).to_lower().contains(filter) and not category.to_lower().contains(filter):
+		elif pick.begins_with("biome:") and biome != pick.trim_prefix("biome:"):
 			continue
-		var marks: Array[String] = [category]
+		elif pick.begins_with("tag:") and pick.trim_prefix("tag:") not in tags:
+			continue
+		elif not pick.is_empty() and not pick.contains(":") and kind != pick:
+			continue
+		if not (_filters.accepts("type", category) and _filters.accepts("biome", biome) and _filters.accepts("tag", tags)):
+			continue
+		if not filter.is_empty() and not " ".join([asset["name"], category, subtype, biome, ", ".join(tags)]).to_lower().contains(filter):
+			continue
+		var marks: Array = [category, subtype, biome].filter(func(t: String) -> bool: return not t.is_empty())
 		if asset.get("light", {}).get("on", false):
 			marks.append("Licht")
 		if kind == "sound" or not String(asset.get("sound", {}).get("asset_id", "")).is_empty():
@@ -223,13 +239,15 @@ func _refresh() -> void:
 	for entry: Array in KINDS:
 		var count: int = all.size() if String(entry[0]).is_empty() else int(by_kind.get(entry[0], 0))
 		categories.append({"id": entry[0], "label": entry[1], "icon": entry[2], "count": count})
-	var names: Array = by_category.keys()
-	names.sort()
-	var children: Array = []
-	for category: String in names:
-		children.append({"id": "cat:" + category, "label": category, "icon": "folder", "count": by_category[category]})
-	if not children.is_empty():
-		categories.append({"id": "cats", "label": "Kategorien", "icon": "folder", "count": "", "children": children})
+	for group: Array in [["type", "Typ", "layers"], ["biome", "Biom", "sparkles"], ["tag", "Tags", "flag"]]:
+		_filters.set_counts(group[0], by[group[0]])
+		var names: Array = by[group[0]].keys()
+		names.sort()
+		if names.is_empty():
+			continue
+		var children: Array = names.map(func(value: String) -> Dictionary:
+			return {"id": "%s:%s" % [group[0], value], "label": value, "icon": "folder", "count": by[group[0]][value]})
+		categories.append({"id": "group:" + String(group[0]), "label": group[1], "icon": group[2], "count": "", "children": children})
 	_browser.set_categories(categories)
 
 
@@ -298,26 +316,43 @@ func _build_properties() -> void:
 	name_edit.text_submitted.connect(func(_t: String) -> void: commit_name.call())
 	name_edit.focus_exited.connect(commit_name)
 	_props.add_child(Ui.row("Name", name_edit))
-	var categories: Array = CATEGORIES.duplicate()
-	if asset.get("category", "") not in categories:
-		categories.append(asset.get("category", "Objekt"))
-	var category := Ui.option(categories, func(index: int) -> void:
-		asset["category"] = categories[index]
+	var types: Array = Taxonomy.ASSET_TYPES.duplicate()
+	if asset.get("category", "") not in types:
+		types.append(asset.get("category", "Objekt"))
+	var type_option := Ui.option(types, func(index: int) -> void:
+		asset["category"] = types[index]
 		Library.assets.touch(asset["id"])
 		_refresh())
-	category.select(categories.find(asset.get("category", "Objekt")))
-	_props.add_child(Ui.row("Kategorie", category))
+	type_option.select(types.find(asset.get("category", "Objekt")))
+	_props.add_child(Ui.row("Typ", type_option))
+	var subtype := Ui.line_edit("z. B. Tisch, Baum, Fackel")
+	subtype.text = asset.get("subtype", "")
+	var commit_subtype := func() -> void:
+		if subtype.text.strip_edges() != asset.get("subtype", ""):
+			asset["subtype"] = subtype.text.strip_edges()
+			Library.assets.touch(asset["id"])
+			_refresh()
+	subtype.text_submitted.connect(func(_t: String) -> void: commit_subtype.call())
+	subtype.focus_exited.connect(commit_subtype)
+	_props.add_child(Ui.row("Subtyp", subtype))
+	var biomes := Taxonomy.choices(Taxonomy.BIOMES, asset.get("biome", ""))
+	var biome_option := Ui.option(biomes, func(index: int) -> void:
+		asset["biome"] = "" if biomes[index] == Taxonomy.NONE else biomes[index]
+		Library.assets.touch(asset["id"])
+		_refresh())
+	biome_option.select(maxi(0, biomes.find(asset.get("biome", ""))))
+	_props.add_child(Ui.row("Biom", biome_option))
 	var tags := Ui.line_edit("mit Komma getrennt")
 	tags.text = ", ".join(asset.get("tags", []))
 	var commit_tags := func() -> void:
-		var list: Array = []
-		for tag: String in tags.text.split(",", false):
-			list.append(tag.strip_edges())
-		asset["tags"] = list
-		Library.assets.touch(asset["id"])
+		var list := Taxonomy.parse_tags(tags.text)
+		if list != asset.get("tags", []):
+			asset["tags"] = list
+			Library.assets.touch(asset["id"])
+			_refresh()
 	tags.text_submitted.connect(func(_t: String) -> void: commit_tags.call())
 	tags.focus_exited.connect(commit_tags)
-	_props.add_child(Ui.row("Schlagworte", tags))
+	_props.add_child(Ui.row("Tags", tags))
 	var facts := {"image": "Bild", "video": "Video", "sound": "Klang", "composite": "Baugruppe"}.get(kind, kind) as String
 	if int(asset.get("w", 0)) > 0:
 		facts += "  ·  %d × %d px" % [int(asset["w"]), int(asset["h"])]

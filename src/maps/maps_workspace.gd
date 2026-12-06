@@ -18,6 +18,12 @@ var _no_selection: Label
 var _preview: PanZoomView
 var _backdrop: MapBackdrop
 var _name_edit: LineEdit
+var _filters: FilterBar
+var _type_option: OptionButton
+var _subtype_edit: LineEdit
+var _biome_option: OptionButton
+var _tags_edit: LineEdit
+var _notes_edit: TextEdit
 var _cell_spin: SpinBox
 var _columns_spin: SpinBox
 var _offset_x_spin: SpinBox
@@ -70,6 +76,12 @@ func _ready() -> void:
 	_catalog.query_changed.connect(func(_text: String) -> void: _refresh_list())
 	_catalog.selected.connect(func(id: String) -> void: _select(Library.get_map(id)))
 	_catalog.activated.connect(func(_id: String) -> void: _create_scene())
+	_filters = FilterBar.new()
+	_filters.add_filter("type", "Typ")
+	_filters.add_filter("biome", "Biom")
+	_filters.add_filter("tag", "Tag")
+	_filters.changed.connect(_refresh_list)
+	_catalog.add_tool(_filters)
 	add_child(_catalog)
 
 	_file_dialog = FileDialog.new()
@@ -126,16 +138,34 @@ func _refresh_list() -> void:
 	entries.sort_custom(func(a: MapEntry, b: MapEntry) -> bool:
 		return a.name.naturalnocasecmp_to(b.name) < 0)
 
+	var pick := _browser.current
 	var counts := {}
+	var by := {"type": {}, "biome": {}, "tag": {}}
 	var items: Array = []
 	for map: MapEntry in entries:
 		counts[map.kind] = int(counts.get(map.kind, 0)) + 1
-		if not _browser.current.is_empty() and map.kind != _browser.current:
+		for pair: Array in [["type", [map.map_type]], ["biome", [map.biome]], ["tag", map.tags]]:
+			for value: String in pair[1]:
+				if not value.is_empty():
+					by[pair[0]][value] = int(by[pair[0]].get(value, 0)) + 1
+		if pick.begins_with("type:") and map.map_type != pick.trim_prefix("type:"):
 			continue
-		if not filter.is_empty() and not map.name.to_lower().contains(filter):
+		elif pick.begins_with("biome:") and map.biome != pick.trim_prefix("biome:"):
+			continue
+		elif pick.begins_with("tag:") and pick.trim_prefix("tag:") not in map.tags:
+			continue
+		elif not pick.is_empty() and not pick.contains(":") and map.kind != pick:
+			continue
+		if not (_filters.accepts("type", map.map_type) and _filters.accepts("biome", map.biome) and _filters.accepts("tag", map.tags)):
+			continue
+		if not filter.is_empty() and not " ".join([map.name, map.map_type, map.subtype, map.biome, ", ".join(map.tags), map.notes]).to_lower().contains(filter):
 			continue
 		var cells := (map.size / map.cell_px).round()
-		items.append({"id": map.id, "title": map.name, "sub": "%d × %d Felder" % [cells.x, cells.y], "icon": "map",
+		var sub := "%d × %d Felder" % [cells.x, cells.y]
+		var marks: Array = [map.map_type, map.subtype, map.biome].filter(func(t: String) -> bool: return not t.is_empty())
+		if not marks.is_empty():
+			sub += " · " + " · ".join(marks)
+		items.append({"id": map.id, "title": map.name, "sub": sub, "icon": "map",
 				"thumb": func(on_loaded: Callable) -> void: Library.load_thumbnail(map, on_loaded)})
 	_catalog.set_items(items, _selected.id if _selected else "")
 
@@ -144,6 +174,15 @@ func _refresh_list() -> void:
 		var count: int = entries.size() if String(kind[0]).is_empty() else int(counts.get(kind[0], 0))
 		if count > 0 or String(kind[0]).is_empty():
 			categories.append({"id": kind[0], "label": kind[1], "icon": kind[2], "count": count})
+	for group: Array in [["type", "Typ", "layers"], ["biome", "Biom", "sparkles"], ["tag", "Tags", "flag"]]:
+		_filters.set_counts(group[0], by[group[0]])
+		var names: Array = by[group[0]].keys()
+		names.sort()
+		if names.is_empty():
+			continue
+		var children: Array = names.map(func(value: String) -> Dictionary:
+			return {"id": "%s:%s" % [group[0], value], "label": value, "icon": "folder", "count": by[group[0]][value]})
+		categories.append({"id": "group:" + String(group[0]), "label": group[1], "icon": group[2], "count": "", "children": children})
 	_browser.set_categories(categories)
 	if _selected and not Library.maps.has(_selected.id):
 		_select(null)
@@ -171,6 +210,11 @@ func _select(map: MapEntry) -> void:
 
 	_filling = true
 	_name_edit.text = map.name
+	_fill_option(_type_option, Taxonomy.MAP_TYPES, map.map_type)
+	_fill_option(_biome_option, Taxonomy.BIOMES, map.biome)
+	_subtype_edit.text = map.subtype
+	_tags_edit.text = ", ".join(map.tags)
+	_notes_edit.text = map.notes
 	_cell_spin.value = map.cell_px
 	_columns_spin.value = map.size.x / map.cell_px
 	_offset_x_spin.value = map.grid_offset.x
@@ -217,6 +261,33 @@ func _apply_name() -> void:
 	_selected.name = new_name
 	Library.touch_map(_selected)
 	_refresh_list()
+
+
+func _fill_option(option: OptionButton, base: Array, current: String) -> void:
+	option.clear()
+	for choice: String in Taxonomy.choices(base, current):
+		option.add_item(choice)
+		if choice == current:
+			option.select(option.item_count - 1)
+
+
+## Übernimmt Typ, Subtyp, Biom, Tags und Beschreibung aus den Feldern.
+func _apply_meta() -> void:
+	if _filling or _selected == null:
+		return
+	var pick := func(option: OptionButton) -> String:
+		var text := option.get_item_text(option.selected) if option.selected >= 0 else ""
+		return "" if text == Taxonomy.NONE else text
+	var map := _selected
+	var before := [map.map_type, map.subtype, map.biome, map.tags, map.notes]
+	map.map_type = pick.call(_type_option)
+	map.biome = pick.call(_biome_option)
+	map.subtype = _subtype_edit.text.strip_edges()
+	map.tags = Taxonomy.parse_tags(_tags_edit.text)
+	map.notes = _notes_edit.text
+	if before != [map.map_type, map.subtype, map.biome, map.tags, map.notes]:
+		Library.touch_map(map)
+		_refresh_list()
 
 
 func _on_cell_changed(value: float) -> void:
@@ -358,6 +429,20 @@ func _build_details() -> Control:
 	_details.add_child(Ui.section("Karte"))
 	_name_edit = Ui.line_edit("", _apply_name)
 	_details.add_child(Ui.row("Name", _name_edit))
+	_type_option = Ui.option([], func(_i: int) -> void: _apply_meta())
+	_details.add_child(Ui.row("Typ", _type_option))
+	_subtype_edit = Ui.line_edit("z. B. Gruft, Kanalisation, Marktplatz", _apply_meta)
+	_details.add_child(Ui.row("Subtyp", _subtype_edit))
+	_biome_option = Ui.option([], func(_i: int) -> void: _apply_meta())
+	_details.add_child(Ui.row("Biom", _biome_option))
+	_tags_edit = Ui.line_edit("mit Komma getrennt, z. B. Nacht, Stufe 1–4", _apply_meta)
+	_details.add_child(Ui.row("Tags", _tags_edit))
+	_notes_edit = TextEdit.new()
+	_notes_edit.placeholder_text = "Beschreibung, Quelle, Hinweise …"
+	_notes_edit.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	_notes_edit.custom_minimum_size.y = 70
+	_notes_edit.focus_exited.connect(_apply_meta)
+	_details.add_child(_notes_edit)
 
 	_details.add_child(Ui.section("Raster"))
 	_cell_spin = Ui.spin(8.0, 1000.0, 0.01, " px", _on_cell_changed)

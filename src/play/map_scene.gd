@@ -23,7 +23,6 @@ const CLIFF_COLOR := Color(0.35, 0.85, 1.0, 0.95)
 const DOOR_COLOR := Color(0.75, 0.5, 0.25)
 const DOOR_OPEN_COLOR := Color(0.45, 0.85, 0.45)
 const MAX_UNDO := 60
-const WEATHER_KINDS := {"": 0, "rain": 1, "snow": 2, "embers": 3, "mist": 4}
 const SIZE_CELLS := {"Tiny": 0.5, "Small": 1.0, "Medium": 1.0, "Large": 2.0, "Huge": 3.0, "Gargantuan": 4.0}
 
 var campaign: CampaignData
@@ -50,8 +49,7 @@ var _grid_offset := Vector2.ZERO
 var _barriers: _BarrierDrawer
 var _token_material: ShaderMaterial
 var _light_materials: Array[ShaderMaterial] = []
-var _weather: ColorRect
-var _weather_material: ShaderMaterial
+var _weather: WeatherLayer
 var _vision_frames := 2
 var _undo: Array[Dictionary] = []
 var _redo: Array[Dictionary] = []
@@ -118,13 +116,8 @@ func build(p_campaign: CampaignData, p_data: SceneData) -> void:
 	fog.set_vision(vision)
 	add_child(fog)
 
-	_weather_material = ShaderMaterial.new()
-	_weather_material.shader = preload("res://src/shaders/weather.gdshader")
-	_weather_material.set_shader_parameter("world_size", map_size)
-	_weather = ColorRect.new()
-	_weather.size = map_size
-	_weather.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_weather.material = _weather_material
+	_weather = WeatherLayer.new()
+	_weather.setup(map_size, cell_px)
 	add_child(_weather)
 
 	_rebuild_content()
@@ -145,6 +138,7 @@ func _process(delta: float) -> void:
 func set_active(on: bool) -> void:
 	_active = on
 	backdrop.active = on
+	_weather.set_running(on)
 	for object in all_objects():
 		object.visual.set_active(on)
 
@@ -630,11 +624,7 @@ func _apply_vision_mode() -> void:
 
 
 func _apply_weather() -> void:
-	var kind: int = WEATHER_KINDS.get(data.weather, 0)
-	_weather.visible = kind != 0
-	_weather_material.set_shader_parameter("kind", kind)
-	_weather_material.set_shader_parameter("strength", data.weather_strength)
-	_weather_material.set_shader_parameter("cell_px", cell_px)
+	_weather.set_weather(data.weather, data.weather_strength)
 
 
 func _spawn(token_data: TokenData) -> Token:

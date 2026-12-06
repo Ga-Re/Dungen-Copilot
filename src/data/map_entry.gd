@@ -21,6 +21,12 @@ var cell_px := 70.0
 var grid_offset := Vector2.ZERO
 ## Shader-Parameter (nur bei KIND_PROCEDURAL). Farben als "#rrggbbaa".
 var params: Dictionary = {}
+## Einordnung in der Bibliothek (siehe Taxonomy): frei wählbar, leer = nicht gesetzt.
+var map_type := ""
+var subtype := ""
+var biome := ""
+var tags: Array = []
+var notes := ""
 
 
 func to_dict() -> Dictionary:
@@ -33,6 +39,11 @@ func to_dict() -> Dictionary:
 		"cell_px": cell_px,
 		"grid_offset": JsonIO.from_vec(grid_offset),
 		"params": params,
+		"map_type": map_type,
+		"subtype": subtype,
+		"biome": biome,
+		"tags": tags,
+		"notes": notes,
 	}
 
 
@@ -46,4 +57,9 @@ static func from_dict(d: Dictionary) -> MapEntry:
 	map.cell_px = d.get("cell_px", 70.0)
 	map.grid_offset = JsonIO.to_vec(d.get("grid_offset"), Vector2.ZERO)
 	map.params = d.get("params", {})
+	map.map_type = d.get("map_type", "")
+	map.subtype = d.get("subtype", "")
+	map.biome = d.get("biome", "")
+	map.tags = d.get("tags", [])
+	map.notes = d.get("notes", "")
 	return map

@@ -16,28 +16,35 @@ Alle acht Arbeitsbereiche sind funktional: **Spiel leiten**, **Kampagnen**, **Ka
 
 **Oberfläche:** Vier Zeilen – Titelleiste (Rückgängig/Wiederholen, Dokument, Speicherstand, TV-Status,
 Menü „Fenster"), Ribbon (Arbeitsbereichs-Umschalter, Reiter, Werkzeuggruppen), Dock-Bereich
-(Arbeitsfläche in der Mitte, Panels links/rechts/unten: einklappbar, als eigenes Fenster ablösbar,
-Anordnung wird je Arbeitsbereich gemerkt) und Statusleiste. Werkzeuge stehen nur im Ribbon. Themen
+(Arbeitsfläche in der Mitte, Panels links und rechts über die ganze Höhe, unten dazwischen: einklappbar, als eigenes, rahmenloses Fenster ablösbar,
+am Kopf ziehbar – an eine andere Stelle, in eine andere Zone oder als neue Spalte neben eine
+vorhandene, auch aus einem abgelösten Fenster zurück; Anordnung wird je Arbeitsbereich gemerkt) und Statusleiste. Werkzeuge stehen nur im Ribbon. Themen
 Dunkel, Hell und Pergament unter Einstellungen (gilt nach Neustart).
+
+**Filter:** Karten und Assets tragen Typ, Subtyp, Biom und Tags (Karten zusätzlich eine Beschreibung).
+Gefiltert wird über die Auswahlfelder neben der Suche oder im Browser; die Suche durchsucht alle Felder.
 
 **Assets:** Bilder, Videos (auch WebM mit Transparenz) und Klänge importieren. Jedes Asset kann
 leuchten (Radius, Farbe, Flackern) und klingen (Hörweite, Lautstärke, Schleife). Im Reiter „Editor"
 werden Baugruppen aus mehreren Assets zusammengesetzt. „In die Szene" setzt ein Asset per Klick auf
 die Karte; dort lässt es sich ziehen, mit R drehen und in den Eigenschaften anpassen.
 
-**Kreaturen:** Bestiarium mit 334 Kreaturen aus dem SRD 5.1 (englisch) und eigenen NSCs samt
+**Regelwerk:** Unter Einstellungen wählbar: D&D 2024 (SRD 5.2, Standard) oder D&D 2014 (SRD 5.1).
+Bestiarium und Kompendium zeigen die gewählte Ausgabe.
+
+**Kreaturen:** Bestiarium mit den Kreaturen des SRD (englisch; 341 bzw. 334) und eigenen NSCs samt
 Wertekasten. „Auf die Karte" legt eine Figur mit eigenen Trefferpunkten an.
 
 **Spieler:** Charakterbögen mit abgeleiteten Werten (Modifikatoren, Übungsbonus, Rettungswürfe,
 Fertigkeiten, passive Wahrnehmung). Dunkelsicht und Werte übernimmt die Figur auf der Karte.
 
-**Kompendium:** Volltextsuche über 1504 SRD-Einträge (Zauber, Gegenstände, Regeln, Zustände …) und
+**Kompendium:** Volltextsuche über die SRD-Einträge (1271 bzw. 1504; Zauber, Gegenstände, Regeln, Zustände …) und
 eigene Notizen. Die Suche läuft in einem eigenen Thread.
 
 **Licht und Dunkelheit:** In dunklen Szenen (Ribbon „Aufbau") sieht die Gruppe auf dem TV nur, was
 beleuchtet ist oder in der Dunkelsicht einer Spielerfigur liegt; Wände und geschlossene Türen werfen
 Schatten. Der DM sieht dunkle Szenen aufgehellt. Türen öffnet ein Klick mit dem Auswahlwerkzeug.
-Wetter (Regen, Schnee, Glut, Nebelschwaden) läuft als Shader.
+Wetter (Regen, Schnee, Glut, Nebelschwaden) läuft als GPU-Partikel (`weather_layer`).
 
 **Kampf:** Initiative-Panel (alle würfeln, nächster Zug, TP und Zustände), Würfel-Panel
 (`2d6+3`, `4d6kh3`, Vorteil/Nachteil) und Protokoll. Änderungen an der Szene lassen sich mit
@@ -145,7 +152,7 @@ zeigt `macos.debug.arm64` hier ebenfalls auf die Release-Bibliothek.
 - `src/app/` – DM-Hauptfenster (Titelleiste, Ribbon, Dock, Statusleiste)
 - `src/ui/` – UI-Baukasten: Farb-Tokens und Themen (`look`), Icons, Ribbon, Dock-Panels, Katalogansicht
 - `src/assets/`, `src/creatures/`, `src/players/`, `src/compendium/`, `src/rules/` – die weiteren Arbeitsbereiche und Regelhelfer
-- `data/srd/` – SRD 5.1 (CC-BY-4.0), erzeugt mit `tools/build_srd.py`
+- `data/srd/2014`, `data/srd/2024` – SRD 5.1 und 5.2 (CC-BY-4.0), erzeugt mit `tools/build_srd.py`
 - `src/data/` – Datenmodell und `Library` (Autoload): Laden, Speichern, Kartenimport
 - `src/campaign/` – Arbeitsbereich „Kampagnen"
 - `src/maps/` – Arbeitsbereich „Karten" (Kartenbibliothek)

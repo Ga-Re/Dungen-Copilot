@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Wandelt die SRD-5.1-Daten des Projekts 5e-bits/5e-database in das kompakte Format von Dungeon Copilot.
+"""Wandelt die SRD-Daten des Projekts 5e-bits/5e-database in das kompakte Format von Dungeon Copilot.
 
-Aufruf:  python3 tools/build_srd.py <Ordner mit den 5e-SRD-*.json bzw. *.json> data/srd
+Aufruf:  python3 tools/build_srd.py <Ordner mit den 5e-SRD-*.json bzw. *.json> data/srd/<2014|2024> <2014|2024>
 
-Quelle: https://github.com/5e-bits/5e-database (src/2014/en), Inhalt: System Reference Document 5.1,
-(c) Wizards of the Coast LLC, lizenziert unter CC-BY-4.0.
+Quelle: https://github.com/5e-bits/5e-database (src/2014/en bzw. src/2024/en).
+2014 = System Reference Document 5.1, 2024 = System Reference Document 5.2,
+beide (c) Wizards of the Coast LLC, lizenziert unter CC-BY-4.0.
 """
 import json
 import re
@@ -13,6 +14,23 @@ from pathlib import Path
 
 src = Path(sys.argv[1])
 out = Path(sys.argv[2])
+EDITION = sys.argv[3] if len(sys.argv) > 3 else "2014"
+NEW = EDITION == "2024"
+SOURCE = "SRD 5.2" if NEW else "SRD 5.1"
+# Die IDs der beiden Ausgaben dürfen sich nicht überschneiden: Figuren verweisen darauf.
+PREFIX = "srd24" if NEW else "srd"
+
+
+def D(entry):
+    """Beschreibungstext: 2024 heißt das Feld `description`, 2014 `desc`."""
+    return entry.get("description") or entry.get("desc") or ""
+
+
+def optional(name):
+    for candidate in (src / f"5e-SRD-{name}.json", src / f"{name}.json"):
+        if candidate.exists():
+            return json.loads(candidate.read_text(encoding="utf-8"))
+    return []
 
 
 def load(name):
@@ -100,13 +118,13 @@ for m in load("Monsters"):
                     name += f" (Recharge {low}–6)" if low < 6 else " (Recharge 6)"
                 elif kind == "recharge after rest":
                     name += " (Recharges after a Short or Long Rest)"
-            result.append({"name": name, "desc": entry.get("desc", "")})
+            result.append({"name": name, "desc": D(entry)})
         return result
 
     creatures.append({
-        "id": "srd:" + m["index"],
+        "id": PREFIX + ":" + m["index"],
         "name": m["name"],
-        "source": "SRD 5.1",
+        "source": SOURCE,
         "size": m.get("size", ""),
         "type": m.get("type", "") + (f" ({m['subtype']})" if m.get("subtype") else ""),
         "alignment": m.get("alignment", ""),
@@ -129,7 +147,7 @@ for m in load("Monsters"):
         "cr": m.get("challenge_rating", 0),
         "xp": m.get("xp", 0),
         "traits": blocks("special_abilities"),
-        "actions": blocks("actions"),
+        "actions": blocks("actions") + [dict(b, name=b["name"] + " (Bonus Action)") for b in blocks("bonus_actions")],
         "reactions": blocks("reactions"),
         "legendary": blocks("legendary_actions"),
         "notes": "",
@@ -141,7 +159,7 @@ entries = []
 
 
 def add(category, index, title, sub, text):
-    entries.append({"id": f"srd:{category}:{index}", "cat": category, "title": title, "sub": sub, "text": text})
+    entries.append({"id": f"{PREFIX}:{category}:{index}", "cat": category, "title": title, "sub": sub, "text": text})
 
 
 LEVEL = {0: "Cantrip"}
@@ -158,13 +176,14 @@ for s in load("Spells"):
         f"[b]Duration:[/b] {'Concentration, ' if s.get('concentration') else ''}{s.get('duration', '')}",
         f"[b]Classes:[/b] {names(s.get('classes', []))}",
     ]
-    text = "\n".join(head) + "\n\n" + bb(s.get("desc", []))
+    text = "\n".join(head) + "\n\n" + bb(D(s))
     if s.get("higher_level"):
         text += "\n\n[b]At Higher Levels.[/b] " + bb(s["higher_level"])
     add("Zauber", s["index"], s["name"], f"{level} · {school}", text)
 
 for e in load("Equipment"):
-    cat = e.get("equipment_category", {}).get("name", "")
+    cats = e.get("equipment_categories") or []
+    cat = cats[-1]["name"] if cats else e.get("equipment_category", {}).get("name", "")
     facts = []
     cost = e.get("cost")
     if cost:
@@ -196,8 +215,15 @@ for e in load("Equipment"):
     if e.get("contents"):
         facts.append("[b]Contents:[/b] " + ", ".join(f"{c['quantity']}× {c['item']['name']}" for c in e["contents"]))
     text = "\n".join(facts)
-    if e.get("desc"):
-        text += "\n\n" + bb(e["desc"])
+    if e.get("mastery"):
+        facts.append(f"[b]Mastery:[/b] {e['mastery']['name']}")
+    for key, label in (("don_time", "Don"), ("doff_time", "Doff"), ("ability", "Ability"), ("utilize", "Utilize"), ("craft", "Craft")):
+        value = e.get(key)
+        if value:
+            facts.append(f"[b]{label}:[/b] " + (value if isinstance(value, str) else names(value) if isinstance(value, list) else value.get("name", str(value))))
+    text = "\n".join(facts)
+    if D(e):
+        text += "\n\n" + bb(D(e))
     if e.get("special"):
         text += "\n\n" + bb(e["special"])
     sub = e.get("category_range") or e.get("armor_category") or e.get("gear_category", {}).get("name") \
@@ -205,26 +231,29 @@ for e in load("Equipment"):
     add("Ausrüstung", e["index"], e["name"], sub if isinstance(sub, str) else cat, text.strip())
 
 for m in load("Magic-Items"):
-    desc = m.get("desc", [])
+    desc = D(m)
+    if isinstance(desc, str):
+        desc = [part.strip() for part in desc.split("\n")]
     sub = desc[0] if desc else m.get("rarity", {}).get("name", "")
     add("Magische Gegenstände", m["index"], m["name"], sub, bb(desc[1:] if len(desc) > 1 else desc))
 
 for c in load("Conditions"):
-    add("Zustände", c["index"], c["name"], "Condition", bb(c.get("desc", [])))
+    add("Zustände", c["index"], c["name"], "Condition", bb(D(c)))
 
-for r in load("Rule-Sections"):
+for r in optional("Rule-Sections"):
     add("Regeln", r["index"], r["name"], "Rules", bb(r.get("desc", "")))
 
 for f in load("Features"):
-    sub = f"{f.get('class', {}).get('name', '')} {f.get('level', '')}".strip()
+    level = f.get("level", "")
+    sub = level["name"] if isinstance(level, dict) else f"{f.get('class', {}).get('name', '')} {level}".strip()
     if f.get("subclass"):
         sub += f" · {f['subclass']['name']}"
-    add("Klassenmerkmale", f["index"], f["name"], sub, bb(f.get("desc", [])))
+    add("Klassenmerkmale", f["index"], f["name"], sub, bb(D(f)))
 
 for t in load("Traits"):
-    add("Volksmerkmale", t["index"], t["name"], names(t.get("races", [])) or "Trait", bb(t.get("desc", [])))
+    add("Volksmerkmale", t["index"], t["name"], names(t.get("races") or t.get("species") or []) or "Trait", bb(D(t)))
 
-for r in load("Races"):
+for r in optional("Races"):
     parts = [f"[b]Speed:[/b] {r.get('speed')} ft.",
              "[b]Ability Bonuses:[/b] " + ", ".join(f"{a['ability_score']['name']} +{a['bonus']}" for a in r.get("ability_bonuses", [])),
              f"[b]Size.[/b] {r.get('size_description', '')}", f"[b]Age.[/b] {r.get('age', '')}",
@@ -232,39 +261,83 @@ for r in load("Races"):
              "[b]Traits:[/b] " + names(r.get("traits", []))]
     add("Völker", r["index"], r["name"], "Race", "\n\n".join(parts))
 
+for sp in optional("Species"):
+    parts = [f"[b]Creature Type:[/b] {sp.get('type', '')}", f"[b]Size:[/b] {sp.get('size', '')}",
+             f"[b]Speed:[/b] {sp.get('speed')} ft.", "[b]Traits:[/b] " + names(sp.get("traits", []))]
+    if sp.get("subspecies"):
+        parts.append("[b]Lineages:[/b] " + names(sp["subspecies"]))
+    add("Völker", sp["index"], sp["name"], "Species", "\n".join(parts))
+
+for sp in optional("Subspecies"):
+    parts = ["[b]Traits:[/b] " + names(sp.get("traits", []))]
+    if sp.get("damage_type"):
+        parts.append(f"[b]Damage Type:[/b] {sp['damage_type']['name']}")
+    add("Völker", "sub-" + sp["index"], sp["name"], sp.get("species", {}).get("name", "Species"), "\n".join(parts))
+
 for c in load("Classes"):
     parts = [f"[b]Hit Die:[/b] d{c.get('hit_die')}",
              "[b]Saving Throws:[/b] " + names(c.get("saving_throws", [])),
              "[b]Proficiencies:[/b] " + names(c.get("proficiencies", []))]
     for choice in c.get("proficiency_choices", []):
         parts.append("[b]Choose:[/b] " + choice.get("desc", ""))
+    if c.get("primary_ability"):
+        parts.insert(0, "[b]Primary Ability:[/b] " + c["primary_ability"].get("desc", ""))
+    for choice in c.get("starting_equipment_options", []) if NEW else []:
+        parts.append("[b]Starting Equipment:[/b] " + choice.get("desc", ""))
+    if c.get("subclasses"):
+        parts.append("[b]Subclasses:[/b] " + names(c["subclasses"]))
     add("Klassen", c["index"], c["name"], "Class", "\n".join(parts))
 
 for s in load("Subclasses"):
-    add("Klassen", s["index"], s["name"], f"{s.get('class', {}).get('name', '')} · {s.get('subclass_flavor', '')}", bb(s.get("desc", [])))
+    text = bb(D(s))
+    for feature in s.get("features", []) if NEW else []:
+        text += f"\n\n[b]Level {feature.get('level')}: {feature.get('name')}.[/b] " + bb(D(feature))
+    add("Klassen", s["index"], s["name"], f"{s.get('class', {}).get('name', '')} · {s.get('subclass_flavor') or s.get('summary', '')}", text)
 
 for f in load("Feats"):
-    add("Talente", f["index"], f["name"], "Feat", bb(f.get("desc", [])))
+    add("Talente", f["index"], f["name"], (f.get("type", "").title() + " Feat").strip(), bb(D(f)))
 
 for b in load("Backgrounds"):
     feature = b.get("feature", {})
-    text = "[b]Skills:[/b] " + names(p for p in b.get("starting_proficiencies", []))
+    text = "[b]Proficiencies:[/b] " + names(p for p in (b.get("starting_proficiencies") or b.get("proficiencies") or []))
+    if b.get("ability_scores"):
+        text = "[b]Ability Scores:[/b] " + names(b["ability_scores"]) + "\n" + text
+    if b.get("feat"):
+        text += f"\n[b]Feat:[/b] {b['feat']['name']}" + (f" ({b['feat']['note']})" if b["feat"].get("note") else "")
+    for choice in b.get("equipment_options", []):
+        text += "\n[b]Equipment:[/b] " + choice.get("desc", "")
     if feature:
         text += f"\n\n[b]{feature.get('name', '')}.[/b] " + bb(feature.get("desc", []))
     add("Hintergründe", b["index"], b["name"], "Background", text)
 
 for s in load("Skills"):
-    add("Regeln", "skill-" + s["index"], s["name"], f"Skill · {s.get('ability_score', {}).get('name', '')}", bb(s.get("desc", [])))
+    add("Regeln", "skill-" + s["index"], s["name"], f"Skill · {s.get('ability_score', {}).get('name', '')}", bb(D(s)))
 
 for d in load("Damage-Types"):
-    add("Regeln", "damage-" + d["index"], d["name"] + " Damage", "Damage Type", bb(d.get("desc", [])))
+    add("Regeln", "damage-" + d["index"], d["name"] + " Damage", "Damage Type", bb(D(d)))
 
 for w in load("Weapon-Properties"):
-    add("Regeln", "weapon-" + w["index"], w["name"], "Weapon Property", bb(w.get("desc", [])))
+    add("Regeln", "weapon-" + w["index"], w["name"], "Weapon Property", bb(D(w)))
 
 for l in load("Languages"):
-    add("Regeln", "language-" + l["index"], l["name"], f"Language · {l.get('type', '')}",
-        f"[b]Typical Speakers:[/b] {', '.join(l.get('typical_speakers', []))}\n[b]Script:[/b] {l.get('script') or '—'}")
+    if NEW:
+        add("Regeln", "language-" + l["index"], l["name"], "Language · " + ("Rare" if l.get("is_rare") else "Standard"),
+            l.get("note") or ("Rare language." if l.get("is_rare") else "Standard language."))
+    else:
+        add("Regeln", "language-" + l["index"], l["name"], f"Language · {l.get('type', '')}",
+            f"[b]Typical Speakers:[/b] {', '.join(l.get('typical_speakers', []))}\n[b]Script:[/b] {l.get('script') or '—'}")
+
+for w in optional("Weapon-Mastery-Properties"):
+    add("Regeln", "mastery-" + w["index"], w["name"], "Weapon Mastery", bb(D(w)))
+
+for a in optional("Ability-Scores") if NEW else []:
+    add("Regeln", "ability-" + a["index"], a.get("full_name", a["name"]), "Ability Score", bb(D(a)))
+
+for m in optional("Magic-Schools") if NEW else []:
+    add("Regeln", "school-" + m["index"], m["name"], "School of Magic", bb(D(m)))
+
+for po in optional("Poisons"):
+    add("Ausrüstung", "poison-" + po["index"], po["name"], f"Poison · {po.get('type', '')}", f"[b]Cost:[/b] {po.get('cost')} gp\n\n" + bb(D(po)))
 
 out.mkdir(parents=True, exist_ok=True)
 (out / "creatures.json").write_text(json.dumps(creatures, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")

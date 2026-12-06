@@ -239,8 +239,22 @@ func _build_ui() -> void:
 	box.add_child(volume_row)
 	box.add_child(_text("Klänge von Assets sind zu hören, solange ihre Szene auf dem TV läuft. Ihre Lautstärke richtet sich nach dem Abstand zur nächsten Spielerfigur."))
 
+	box.add_child(_title("Regelwerk"))
+	var edition_ids: Array = Library.EDITIONS.keys()
+	var edition := Ui.option(edition_ids.map(func(id: String) -> String: return Library.EDITIONS[id]), func(index: int) -> void:
+		Library.set_rules_edition(edition_ids[index])
+		say("Bestiarium und Kompendium zeigen jetzt „%s“." % Library.EDITIONS[edition_ids[index]]))
+	edition.select(maxi(0, edition_ids.find(Library.rules_edition())))
+	edition.custom_minimum_size.x = 220
+	var edition_row := HBoxContainer.new()
+	edition_row.add_theme_constant_override("separation", 12)
+	edition_row.add_child(Ui.label("Ausgabe"))
+	edition_row.add_child(edition)
+	box.add_child(edition_row)
+	box.add_child(_text("Bestimmt, welche Regeln das Kompendium und welche Kreaturen das Bestiarium zeigen. Der Wechsel gilt sofort. Figuren, die schon auf einer Karte stehen, behalten ihre Werte. Eigene NSCs und Notizen sind davon unabhängig."))
+
 	box.add_child(_title("Inhalte und Lizenzen"))
-	box.add_child(_text("Bestiarium und Kompendium enthalten Material aus dem System Reference Document 5.1 (© Wizards of the Coast LLC), lizenziert unter Creative Commons Attribution 4.0. Die Texte sind englisch. Maschinenlesbare Fassung: 5e-bits/5e-database (MIT). Videowiedergabe: gd-hwvideo (MIT) mit FFmpeg (LGPL)."))
+	box.add_child(_text("Bestiarium und Kompendium enthalten Material aus dem System Reference Document 5.1 und 5.2 (© Wizards of the Coast LLC), lizenziert unter Creative Commons Attribution 4.0. Die Texte sind englisch. Maschinenlesbare Fassung: 5e-bits/5e-database (MIT). Videowiedergabe: gd-hwvideo (MIT) mit FFmpeg (LGPL)."))
 
 
 func _title(text: String) -> Label:
