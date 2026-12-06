@@ -1,18 +1,21 @@
 extends Control
 ## DM-Hauptfenster: Navigationsleiste links, rechts der jeweils aktive Arbeitsbereich.
-## „Spiel leiten" und „Kampagnen" sind funktional, die übrigen Bereiche sind Platzhalter.
+## „Spiel leiten", „Kampagnen" und „Karten" sind funktional, die übrigen Bereiche sind Platzhalter.
 
 const PlayWorkspace := preload("res://src/play/play_workspace.gd")
 const CampaignWorkspace := preload("res://src/campaign/campaign_workspace.gd")
+const MapsWorkspace := preload("res://src/maps/maps_workspace.gd")
+const SettingsWorkspace := preload("res://src/settings/settings_workspace.gd")
 
 const WORKSPACES := [
 	["Spiel leiten", ""],
 	["Kampagnen", ""],
-	["Karten", "Globale Kartenbibliothek (statisch und animiert) und Karteneditor zum Platzieren von Assets."],
+	["Karten", ""],
 	["Assets", "Asset-Bibliothek und -Editor: Assets importieren, kombinieren und mit Licht- und Soundeffekten ausstatten."],
 	["NSCs", "Händler, Dorfbewohner, Gegner und Monster verwalten – inklusive D&D-Bestiarium."],
 	["Spieler", "Spielercharaktere mit Charakterbögen und Werten."],
 	["Kompendium", "Regeln, Zauber und Gegenstände nachschlagen – mit Volltextsuche."],
+	["Einstellungen", ""],
 ]
 
 var _pages: Array[Control] = []
@@ -68,6 +71,12 @@ func _ready() -> void:
 			"Kampagnen":
 				page = CampaignWorkspace.new()
 				page.play_requested.connect(_show_page.bind(0))
+			"Karten":
+				page = MapsWorkspace.new()
+				page.play_requested.connect(_show_page.bind(0))
+			"Einstellungen":
+				page = SettingsWorkspace.new()
+				page.play_workspace = _pages[0]
 			_:
 				page = _placeholder(title, WORKSPACES[i][1])
 		page.set_anchors_preset(Control.PRESET_FULL_RECT)

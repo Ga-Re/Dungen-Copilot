@@ -23,7 +23,7 @@ var _open_button: Button
 var _blackout_button: Button
 var _grid_check: CheckBox
 var _auto_reveal_check: CheckBox
-var _diagonal_spin: SpinBox
+var _calibrated_button: Button
 
 
 func _ready() -> void:
@@ -43,6 +43,8 @@ func _ready() -> void:
 	Library.campaigns_changed.connect(_sync_with_library)
 	Library.active_session_changed.connect(_sync_with_library)
 	Library.quitting.connect(_flush_fog)
+	Library.map_changed.connect(_on_map_changed)
+	Library.map_deleted.connect(_on_map_deleted)
 	_sync_with_library()
 
 	get_window().files_dropped.connect(_on_files_dropped)
@@ -119,6 +121,26 @@ func _unload(scene_id: String) -> void:
 	map_scene.get_parent().queue_free()
 
 
+func _on_map_changed(map: MapEntry) -> void:
+	for map_scene: MapScene in _loaded.values():
+		if map_scene.data.map_id == map.id:
+			map_scene.refresh_map()
+
+
+## Szenen mit der gelöschten Karte neu aufbauen (sie zeigen dann die Ersatzfläche).
+func _on_map_deleted(map_id: String) -> void:
+	for scene_id: String in _loaded.keys():
+		var data: SceneData = _loaded[scene_id].data
+		if data.map_id != map_id:
+			continue
+		if data == _live:
+			_live = null
+			player.clear()
+		_unload(scene_id)
+		if data == _preview:
+			_set_preview(data)
+
+
 func _flush_fog() -> void:
 	for map_scene: MapScene in _loaded.values():
 		map_scene.fog.flush()
@@ -146,6 +168,8 @@ func go_live(data: SceneData) -> void:
 
 
 func _refresh_scene_list() -> void:
+	for map_scene: MapScene in _loaded.values():
+		map_scene.set_active(map_scene.data == _preview or map_scene.data == _live)
 	_scene_list.clear()
 	for data in _session_scenes():
 		_scene_list.add_item(("● LIVE   " if data == _live else "") + data.name)
@@ -180,10 +204,10 @@ func _add_token(is_pc: bool) -> void:
 
 ## Importiert die Bilder in die Kartenbibliothek und legt je eine Szene in der aktiven Session an.
 func _on_files_dropped(files: PackedStringArray) -> void:
-	if Library.active_session == null:
+	if Library.active_session == null or not is_visible_in_tree():
 		return
 	for path in files:
-		if path.get_extension().to_lower() in Library.IMAGE_EXTENSIONS:
+		if Library.is_importable(path):
 			Library.import_map(path, _on_map_imported)
 
 
@@ -212,6 +236,18 @@ func _toggle_player() -> void:
 func _sync_player_ui() -> void:
 	_open_button.text = "Spieleranzeige schließen" if player.visible else "Spieleranzeige öffnen"
 	_update_status()
+
+
+func _sync_calibration_ui() -> void:
+	var calibrated := PlayerWindow.is_calibrated()
+	_calibrated_button.disabled = not calibrated
+	if calibrated:
+		var cell_mm := float(Library.get_setting("tv_cell_mm", PlayerWindow.DEFAULT_CELL_MM))
+		_calibrated_button.text = "Maßstabsgetreu (1 Feld = %s mm)" % str(snappedf(cell_mm, 0.1))
+		_calibrated_button.tooltip_text = ""
+	else:
+		_calibrated_button.text = "Maßstabsgetreu (nicht kalibriert)"
+		_calibrated_button.tooltip_text = "Erst unter Einstellungen › TV-Kalibrierung das Prüfquadrat ausmessen."
 
 
 func _refresh_screens() -> void:
@@ -357,7 +393,7 @@ func _build_side_panel() -> Control:
 		if _preview:
 			go_live(_preview)))
 	box.add_child(_button("TV auf Standby", func() -> void: go_live(null)))
-	var hint := _label("Tipp: Bilddatei (PNG, JPG, WebP) ins Fenster ziehen, um sie als neue Szene zu laden.")
+	var hint := _label("Tipp: Bild oder Video (PNG, JPG, WebP, MP4, WebM) ins Fenster ziehen, um es als neue Szene zu laden.")
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.add_theme_font_size_override("font_size", 12)
 	hint.modulate = Color(1, 1, 1, 0.5)
@@ -396,17 +432,10 @@ func _build_side_panel() -> Control:
 	box.add_child(_button("TV auf DM-Ansicht zentrieren", func() -> void:
 		if _live != null and _live == _preview:
 			player.center_on(_view.view_center())))
-	var inch_row := HBoxContainer.new()
-	inch_row.add_child(_label("TV-Diagonale"))
-	_diagonal_spin = SpinBox.new()
-	_diagonal_spin.min_value = 10
-	_diagonal_spin.max_value = 120
-	_diagonal_spin.value = 43
-	_diagonal_spin.suffix = "″"
-	inch_row.add_child(_diagonal_spin)
-	inch_row.add_child(_button("1 Feld = 1 Zoll", func() -> void:
-		player.calibrate_inch(_diagonal_spin.value)))
-	box.add_child(inch_row)
+	_calibrated_button = _button("", func() -> void: player.use_calibrated_scale())
+	box.add_child(_calibrated_button)
+	Library.settings_changed.connect(_sync_calibration_ui)
+	_sync_calibration_ui()
 
 	# Nebel
 	box.add_child(_heading("Nebel"))

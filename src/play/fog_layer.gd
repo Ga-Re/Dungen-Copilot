@@ -7,7 +7,9 @@ extends Node2D
 ## mit demselben Shader zeigen die Maske an – halbtransparent für den DM, deckend für die Spieler.
 ## Zum Speichern wird die Maske als kleines Graustufen-PNG neben die Szene gelegt.
 
-const TEXELS_PER_CELL := 8.0
+## Ein Masken-Texel deckt so viele Karten-Pixel ab. Bewusst unabhängig von der Rastergröße,
+## damit ein neu ausgerichtetes Raster den gespeicherten Nebel nicht verwirft.
+const WORLD_PX_PER_TEXEL := 8.0
 const MAX_MASK_SIZE := 2048.0
 const DM_OPACITY := 0.55
 const SAVE_DELAY := 2.0
@@ -24,11 +26,11 @@ var _dirty := false
 var _save_timer: Timer
 
 
-func setup(map_size: Vector2, cell_px: float, save_path: String) -> void:
+func setup(map_size: Vector2, save_path: String) -> void:
 	_save_path = save_path
-	var mask_size := map_size / cell_px * TEXELS_PER_CELL
+	var mask_size := map_size / WORLD_PX_PER_TEXEL
 	var shrink := minf(1.0, MAX_MASK_SIZE / maxf(mask_size.x, mask_size.y))
-	mask_size = (mask_size * shrink).ceil()
+	mask_size = (mask_size * shrink).ceil().max(Vector2(16, 16))
 	_world_to_mask = mask_size.x / map_size.x
 
 	_mask_vp = SubViewport.new()
@@ -66,7 +68,7 @@ func setup(map_size: Vector2, cell_px: float, save_path: String) -> void:
 	var saved: Image = null
 	if FileAccess.file_exists(_save_path):
 		saved = Image.load_from_file(_save_path)
-	if saved != null and saved.get_size() == _mask_vp.size:
+	if saved != null and not saved.is_empty():
 		restored = true
 		_pending.append([Vector2.ZERO, -1.0, Color.WHITE, ImageTexture.create_from_image(saved)])
 	else:

@@ -3,7 +3,7 @@ extends Node
 ##
 ## Ordnerstruktur unter `root_dir`:
 ##   settings.json
-##   maps/<karten-id>/map.json + Kartendatei
+##   maps/<karten-id>/map.json + Kartendatei + thumb.png
 ##   campaigns/<kampagnen-id>/campaign.json            (Name, Sessions, Szenen-Reihenfolge)
 ##   campaigns/<kampagnen-id>/scenes/<szenen-id>.json  (Karte, Figuren, Einstellungen)
 ##   campaigns/<kampagnen-id>/scenes/<szenen-id>.fog.png
@@ -11,16 +11,27 @@ extends Node
 ## Änderungen werden nur als „dirty" markiert und kurz darauf gesammelt geschrieben.
 ## Niemand muss manuell speichern.
 
+## Karten wurden hinzugefügt oder entfernt.
 signal maps_changed
+## Name oder Raster einer Karte haben sich geändert.
+signal map_changed(map: MapEntry)
+signal map_deleted(map_id: String)
 ## Struktur oder Namen von Kampagnen, Sessions oder Szenen haben sich geändert.
 signal campaigns_changed
 signal active_session_changed
+## Ein Wert aus `get_setting` hat sich geändert.
+signal settings_changed
 ## Die App wird beendet – letzte Gelegenheit, Laufzeitdaten (z. B. Nebel) zu sichern.
 signal quitting
 
 const SCHEMA_VERSION := 1
 const SAVE_DELAY := 1.0
+const THUMB_SIZE := 384
 const IMAGE_EXTENSIONS: PackedStringArray = ["png", "jpg", "jpeg", "webp"]
+const VIDEO_EXTENSIONS: PackedStringArray = ["mp4", "webm", "mov", "m4v", "mkv"]
+## Klasse aus dem Addon gd-hwvideo. Nur über ClassDB angesprochen, damit das Projekt
+## auch ohne das Addon (z. B. auf einer anderen Plattform) startet.
+const VIDEO_STREAM_CLASS := "HwVideoStream"
 
 var root_dir := ""
 ## Karten-ID -> MapEntry
@@ -29,7 +40,10 @@ var campaigns: Array[CampaignData] = []
 var active_campaign: CampaignData
 var active_session: SessionData
 
+var _settings: Dictionary = {}
 var _textures: Dictionary = {}  # Karten-ID -> WeakRef(Texture2D)
+var _thumbnails: Dictionary = {}  # Karten-ID -> Texture2D
+var _dirty_maps: Dictionary = {}  # MapEntry -> true
 var _dirty_campaigns: Dictionary = {}  # CampaignData -> true
 var _dirty_scenes: Dictionary = {}  # SceneData -> CampaignData
 var _dirty_settings := false
@@ -117,10 +131,192 @@ func save_map(map: MapEntry) -> void:
 	JsonIO.write_atomic(_map_dir(map.id).path_join("map.json"), data)
 
 
-## Kopiert eine Bilddatei in die Bibliothek. `on_done` bekommt den neuen MapEntry
+## Nach Änderungen an Name oder Raster einer Karte aufrufen.
+func touch_map(map: MapEntry) -> void:
+	_dirty_maps[map] = true
+	_save_timer.start()
+	map_changed.emit(map)
+
+
+## Verschiebt die Karte samt Datei in den Papierkorb. Szenen, die sie verwenden, bleiben
+## erhalten und zeigen eine leere Fläche.
+func delete_map(map: MapEntry) -> void:
+	maps.erase(map.id)
+	_dirty_maps.erase(map)
+	_textures.erase(map.id)
+	_thumbnails.erase(map.id)
+	_trash(_map_dir(map.id))
+	maps_changed.emit()
+	map_deleted.emit(map.id)
+
+
+## Anzahl der Szenen (über alle Kampagnen), die diese Karte verwenden.
+func count_scenes_using(map_id: String) -> int:
+	var count := 0
+	for campaign in campaigns:
+		for scene: SceneData in campaign.scenes.values():
+			if scene.map_id == map_id:
+				count += 1
+	return count
+
+
+## Lädt das Vorschaubild einer Karte. Fehlt es noch, wird es im Hintergrund erzeugt.
+func load_thumbnail(map: MapEntry, on_loaded: Callable) -> void:
+	if _thumbnails.has(map.id):
+		on_loaded.call(_thumbnails[map.id])
+		return
+	if map.kind == MapEntry.KIND_PROCEDURAL:
+		_thumbnails[map.id] = _procedural_thumbnail(map)
+		on_loaded.call(_thumbnails[map.id])
+		return
+	if map.kind == MapEntry.KIND_VIDEO and not FileAccess.file_exists(_map_dir(map.id).path_join("thumb.png")):
+		if video_supported():
+			_make_video_thumbnail(map, on_loaded)
+		return
+	run_async(_thumbnail_task.bind(map.id, _map_dir(map.id), map.file, on_loaded))
+
+
+func _thumbnail_task(map_id: String, dir: String, file: String, on_loaded: Callable) -> void:
+	var thumb_path := dir.path_join("thumb.png")
+	var thumb: Image = null
+	if FileAccess.file_exists(thumb_path):
+		thumb = Image.load_from_file(thumb_path)
+	else:
+		var image := Image.load_from_file(dir.path_join(file))
+		if image != null and not image.is_empty():
+			image.generate_mipmaps()
+			thumb = _make_thumbnail(image)
+			thumb.save_png(thumb_path)
+	_thumbnail_done.call_deferred(map_id, thumb, on_loaded)
+
+
+func _thumbnail_done(map_id: String, thumb: Image, on_loaded: Callable) -> void:
+	if thumb == null or thumb.is_empty() or not maps.has(map_id):
+		return
+	_thumbnails[map_id] = ImageTexture.create_from_image(thumb)
+	if on_loaded.is_valid():
+		on_loaded.call(_thumbnails[map_id])
+
+
+## Erwartet ein Bild mit Mipmaps, damit das Verkleinern sauber und schnell ist.
+static func _make_thumbnail(image: Image) -> Image:
+	var thumb: Image = image.duplicate()
+	var scale := float(THUMB_SIZE) / maxf(thumb.get_width(), thumb.get_height())
+	if scale < 1.0:
+		thumb.resize(maxi(1, roundi(thumb.get_width() * scale)), maxi(1, roundi(thumb.get_height() * scale)),
+				Image.INTERPOLATE_TRILINEAR)
+	thumb.clear_mipmaps()
+	return thumb
+
+
+func _procedural_thumbnail(map: MapEntry) -> Texture2D:
+	var gradient := Gradient.new()
+	gradient.set_color(0, Color.from_string(map.params.get("color_a", ""), Color.DIM_GRAY))
+	gradient.set_color(1, Color.from_string(map.params.get("water_color", ""), Color.GRAY))
+	gradient.add_point(0.55, Color.from_string(map.params.get("color_b", ""), Color.GRAY))
+	var texture := GradientTexture2D.new()
+	texture.gradient = gradient
+	texture.width = 192
+	texture.height = roundi(192.0 * map.size.y / map.size.x)
+	texture.fill_to = Vector2(1, 1)
+	return texture
+
+
+## Animierte Karten brauchen das Addon gd-hwvideo.
+func video_supported() -> bool:
+	return ClassDB.class_exists(VIDEO_STREAM_CLASS)
+
+
+## Dateiendungen, die sich als Karte importieren lassen.
+func importable_extensions() -> PackedStringArray:
+	return IMAGE_EXTENSIONS + VIDEO_EXTENSIONS if video_supported() else IMAGE_EXTENSIONS
+
+
+func is_importable(path: String) -> bool:
+	return path.get_extension().to_lower() in importable_extensions()
+
+
+## Filter für Dateidialoge.
+func import_filter() -> String:
+	var patterns: Array[String] = []
+	for extension in importable_extensions():
+		patterns.append("*." + extension)
+	return ", ".join(patterns) + " ; Karten (Bilder und Videos)"
+
+
+func map_file_path(map: MapEntry) -> String:
+	return _map_dir(map.id).path_join(map.file)
+
+
+## Endlos laufender Videostream für eine Datei (nur wenn video_supported()).
+func make_video_stream(path: String) -> VideoStream:
+	var stream: VideoStream = ClassDB.instantiate(VIDEO_STREAM_CLASS)
+	stream.file = path
+	stream.set("loop", true)
+	return stream
+
+
+## Kopiert eine Bild- oder Videodatei in die Bibliothek. `on_done` bekommt den neuen MapEntry
 ## oder null, wenn die Datei nicht gelesen werden konnte.
 func import_map(source_path: String, on_done: Callable) -> void:
+	if source_path.get_extension().to_lower() in VIDEO_EXTENSIONS:
+		if video_supported():
+			run_async(_import_video_task.bind(new_id(), source_path, on_done))
+		else:
+			push_warning("Videos werden ohne das Addon gd-hwvideo nicht unterstützt: " + source_path)
+			on_done.call(null)
+		return
 	run_async(_import_map_task.bind(new_id(), source_path, on_done))
+
+
+func _import_video_task(map_id: String, source_path: String, on_done: Callable) -> void:
+	DirAccess.make_dir_recursive_absolute(_map_dir(map_id))
+	var target := _map_dir(map_id).path_join(source_path.get_file())
+	var ok := DirAccess.copy_absolute(source_path, target) == OK
+	_import_video_done.call_deferred(map_id, target, ok, on_done)
+
+
+func _import_video_done(map_id: String, target: String, copied: bool, on_done: Callable) -> void:
+	var map: MapEntry = null
+	var resolution := Vector2i.ZERO
+	if copied:
+		resolution = make_video_stream(target).call("get_resolution")
+	if resolution.x > 0 and resolution.y > 0:
+		map = MapEntry.new()
+		map.id = map_id
+		map.kind = MapEntry.KIND_VIDEO
+		map.name = target.get_file().get_basename()
+		map.file = target.get_file()
+		map.size = Vector2(resolution)
+		add_map(map)
+	else:
+		push_warning("Video konnte nicht importiert werden: " + target.get_file())
+		_trash(_map_dir(map_id))
+	if on_done.is_valid():
+		on_done.call(map)
+
+
+## Spielt das Video kurz unsichtbar an und speichert ein Bild daraus als Vorschaubild.
+func _make_video_thumbnail(map: MapEntry, on_loaded: Callable) -> void:
+	var holder := SubViewport.new()
+	holder.size = Vector2i(2, 2)
+	holder.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(holder)
+	var player := VideoStreamPlayer.new()
+	player.stream = make_video_stream(map_file_path(map))
+	player.volume_db = -80.0
+	holder.add_child(player)
+	player.play()
+	await get_tree().create_timer(0.5).timeout
+	var texture := player.get_video_texture()
+	var image: Image = texture.get_image() if texture else null
+	holder.queue_free()
+	if image == null or image.is_empty() or not maps.has(map.id):
+		return
+	image.generate_mipmaps()
+	var thumb := _make_thumbnail(image)
+	thumb.save_png(_map_dir(map.id).path_join("thumb.png"))
+	_thumbnail_done(map.id, thumb, on_loaded)
 
 
 func _import_map_task(map_id: String, source_path: String, on_done: Callable) -> void:
@@ -132,6 +328,7 @@ func _import_map_task(map_id: String, source_path: String, on_done: Callable) ->
 		ok = DirAccess.copy_absolute(source_path, target) == OK
 	if ok:
 		image.generate_mipmaps()
+		_make_thumbnail(image).save_png(_map_dir(map_id).path_join("thumb.png"))
 	_import_map_done.call_deferred(map_id, source_path, image if ok else null, on_done)
 
 
@@ -273,6 +470,20 @@ func set_active(campaign: CampaignData, session: SessionData) -> void:
 	active_session_changed.emit()
 
 
+## Geräte- und App-Einstellungen (z. B. die TV-Kalibrierung), gespeichert in settings.json.
+func get_setting(key: String, fallback: Variant = null) -> Variant:
+	return _settings.get(key, fallback)
+
+
+func set_setting(key: String, value: Variant) -> void:
+	if _settings.get(key) == value:
+		return
+	_settings[key] = value
+	_dirty_settings = true
+	_save_timer.start()
+	settings_changed.emit()
+
+
 func fog_path(campaign: CampaignData, scene: SceneData) -> String:
 	return _scenes_dir(campaign).path_join(scene.id + ".fog.png")
 
@@ -282,6 +493,10 @@ func fog_path(campaign: CampaignData, scene: SceneData) -> String:
 ## Schreibt alle ausstehenden Änderungen sofort.
 func flush() -> void:
 	_save_timer.stop()
+	for map: MapEntry in _dirty_maps:
+		save_map(map)
+	_dirty_maps.clear()
+
 	for campaign: CampaignData in _dirty_campaigns:
 		DirAccess.make_dir_recursive_absolute(_scenes_dir(campaign))
 		var data := campaign.to_dict()
@@ -302,6 +517,7 @@ func flush() -> void:
 			"schema": SCHEMA_VERSION,
 			"active_campaign": active_campaign.id if active_campaign else "",
 			"active_session": active_session.id if active_session else "",
+			"values": _settings,
 		})
 
 
@@ -338,6 +554,8 @@ func _load_campaigns() -> void:
 
 func _restore_active() -> void:
 	var settings := JsonIO.read(root_dir.path_join("settings.json"))
+	if settings.get("values") is Dictionary:
+		_settings = settings["values"]
 	for campaign in campaigns:
 		if campaign.id == settings.get("active_campaign", ""):
 			active_campaign = campaign

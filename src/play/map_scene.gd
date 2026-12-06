@@ -21,51 +21,39 @@ var map_size := Vector2(2800, 2100)
 
 var fog: FogLayer
 var tokens: Node2D
-var _grid: ColorRect
+var backdrop: MapBackdrop
+var _grid_offset := Vector2.ZERO
 
 
 func build(p_campaign: CampaignData, p_data: SceneData) -> void:
 	campaign = p_campaign
 	data = p_data
 
-	var map := Library.get_map(data.map_id)
-	if map == null:
-		# Karte fehlt in der Bibliothek: neutrale Fläche, damit die Szene bedienbar bleibt.
-		var missing := _make_rect(null)
-		missing.color = Color(0.2, 0.1, 0.1)
-		add_child(missing)
-	else:
-		cell_px = map.cell_px
-		map_size = map.size
-		if map.kind == MapEntry.KIND_PROCEDURAL:
-			add_child(_make_rect(_procedural_material(map)))
-		else:
-			var sprite := Sprite2D.new()
-			sprite.centered = false
-			sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-			add_child(sprite)
-			Library.load_map_texture(map, func(texture: Texture2D) -> void:
-				if is_instance_valid(sprite):
-					sprite.texture = texture)
-
-	var grid_mat := ShaderMaterial.new()
-	grid_mat.shader = preload("res://src/shaders/grid.gdshader")
-	grid_mat.set_shader_parameter("cells", map_size / cell_px)
-	_grid = _make_rect(grid_mat)
-	_grid.visible = data.grid_visible
-	add_child(_grid)
+	backdrop = MapBackdrop.new()
+	backdrop.grid_visible = data.grid_visible
+	backdrop.build(Library.get_map(data.map_id))
+	add_child(backdrop)
+	map_size = backdrop.map_size
+	if backdrop.map:
+		cell_px = backdrop.map.cell_px
+		_grid_offset = backdrop.map.grid_offset
 
 	tokens = Node2D.new()
 	add_child(tokens)
 
 	fog = FogLayer.new()
-	fog.setup(map_size, cell_px, Library.fog_path(campaign, data))
+	fog.setup(map_size, Library.fog_path(campaign, data))
 	add_child(fog)
 
 	for token_data in data.tokens:
 		_spawn(token_data)
 	if not fog.restored:
 		reveal_around_pcs()
+
+
+## Nur aktive Szenen (Vorschau oder live) spielen ihre animierte Karte ab.
+func set_active(on: bool) -> void:
+	backdrop.active = on
 
 
 func add_token(token_data: TokenData) -> Token:
@@ -81,12 +69,23 @@ func remove_token(token: Token) -> void:
 	Library.touch_scene(campaign, data)
 
 
+## Übernimmt ein in der Kartenbibliothek geändertes Raster, ohne die Szene neu aufzubauen.
+func refresh_map() -> void:
+	if backdrop.map == null:
+		return
+	cell_px = backdrop.map.cell_px
+	_grid_offset = backdrop.map.grid_offset
+	backdrop.apply_grid()
+	for token: Token in tokens.get_children():
+		token.set_cell_px(cell_px)
+
+
 func cell_center(cell: Vector2i) -> Vector2:
-	return (Vector2(cell) + Vector2(0.5, 0.5)) * cell_px
+	return (Vector2(cell) + Vector2(0.5, 0.5)) * cell_px + _grid_offset
 
 
 func snap(world_pos: Vector2) -> Vector2:
-	return cell_center(Vector2i((world_pos / cell_px).floor()))
+	return cell_center(Vector2i(((world_pos - _grid_offset) / cell_px).floor()))
 
 
 func token_at(world_pos: Vector2) -> Token:
@@ -117,7 +116,7 @@ func ping(world_pos: Vector2) -> void:
 
 
 func set_grid_visible(on: bool) -> void:
-	_grid.visible = on
+	backdrop.grid_visible = on
 	data.grid_visible = on
 	Library.touch_scene(campaign, data)
 
@@ -137,26 +136,6 @@ func _spawn(token_data: TokenData) -> Token:
 func _reveal_around(token: Token) -> void:
 	if data.auto_reveal and token.data.is_pc and not token.data.dm_only:
 		fog.reveal_circle(token.position, VISION_CELLS * cell_px)
-
-
-func _procedural_material(map: MapEntry) -> ShaderMaterial:
-	var mat := ShaderMaterial.new()
-	mat.shader = preload("res://src/shaders/demo_map.gdshader")
-	mat.set_shader_parameter("cells", map.size / map.cell_px)
-	for key: String in map.params:
-		var value: Variant = map.params[key]
-		if value is String:
-			value = Color.from_string(value, Color.MAGENTA)
-		mat.set_shader_parameter(key, value)
-	return mat
-
-
-func _make_rect(mat: Material) -> ColorRect:
-	var rect := ColorRect.new()
-	rect.size = map_size
-	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	rect.material = mat
-	return rect
 
 
 class _Ping extends Node2D:

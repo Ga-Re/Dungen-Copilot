@@ -13,9 +13,14 @@ var selected := false:
 
 func setup(token_data: TokenData, cell_px: float) -> void:
 	data = token_data
-	radius = cell_px * 0.43
 	position = data.position
+	set_cell_px(cell_px)
 	refresh()
+
+
+func set_cell_px(cell_px: float) -> void:
+	radius = cell_px * 0.43
+	queue_redraw()
 
 
 ## Nach Änderungen an `data` aufrufen.

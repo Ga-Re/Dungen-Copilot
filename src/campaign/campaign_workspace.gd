@@ -296,13 +296,13 @@ func _build_ui() -> void:
 		_map_dialog.hide()
 		_create_scene_from_selected_map())
 	dialog_box.add_child(_map_list)
-	dialog_box.add_child(_button("Bilddatei in die Bibliothek importieren …", func() -> void: _file_dialog.popup_centered_ratio(0.6)))
+	dialog_box.add_child(_button("Bild oder Video in die Bibliothek importieren …", func() -> void: _file_dialog.popup_centered_ratio(0.6)))
 
 	_file_dialog = FileDialog.new()
 	_file_dialog.access = FileDialog.ACCESS_FILESYSTEM
 	_file_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILES
 	_file_dialog.use_native_dialog = true
-	_file_dialog.filters = PackedStringArray(["*.png, *.jpg, *.jpeg, *.webp ; Bilder"])
+	_file_dialog.filters = PackedStringArray([Library.import_filter()])
 	_file_dialog.files_selected.connect(_on_import_files)
 	add_child(_file_dialog)
 
