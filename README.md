@@ -11,8 +11,37 @@ godot --path . -e     # Projekt im Godot-Editor öffnen
 
 ## Stand
 
-Funktional sind die Arbeitsbereiche **Spiel leiten**, **Kampagnen**, **Karten** und **Einstellungen**;
-die übrigen sind Platzhalter.
+Alle acht Arbeitsbereiche sind funktional: **Spiel leiten**, **Kampagnen**, **Karten**, **Assets**,
+**Kreaturen**, **Spieler**, **Kompendium** und **Einstellungen**.
+
+**Oberfläche:** Vier Zeilen – Titelleiste (Rückgängig/Wiederholen, Dokument, Speicherstand, TV-Status,
+Menü „Fenster"), Ribbon (Arbeitsbereichs-Umschalter, Reiter, Werkzeuggruppen), Dock-Bereich
+(Arbeitsfläche in der Mitte, Panels links/rechts/unten: einklappbar, als eigenes Fenster ablösbar,
+Anordnung wird je Arbeitsbereich gemerkt) und Statusleiste. Werkzeuge stehen nur im Ribbon. Themen
+Dunkel, Hell und Pergament unter Einstellungen (gilt nach Neustart).
+
+**Assets:** Bilder, Videos (auch WebM mit Transparenz) und Klänge importieren. Jedes Asset kann
+leuchten (Radius, Farbe, Flackern) und klingen (Hörweite, Lautstärke, Schleife). Im Reiter „Editor"
+werden Baugruppen aus mehreren Assets zusammengesetzt. „In die Szene" setzt ein Asset per Klick auf
+die Karte; dort lässt es sich ziehen, mit R drehen und in den Eigenschaften anpassen.
+
+**Kreaturen:** Bestiarium mit 334 Kreaturen aus dem SRD 5.1 (englisch) und eigenen NSCs samt
+Wertekasten. „Auf die Karte" legt eine Figur mit eigenen Trefferpunkten an.
+
+**Spieler:** Charakterbögen mit abgeleiteten Werten (Modifikatoren, Übungsbonus, Rettungswürfe,
+Fertigkeiten, passive Wahrnehmung). Dunkelsicht und Werte übernimmt die Figur auf der Karte.
+
+**Kompendium:** Volltextsuche über 1504 SRD-Einträge (Zauber, Gegenstände, Regeln, Zustände …) und
+eigene Notizen. Die Suche läuft in einem eigenen Thread.
+
+**Licht und Dunkelheit:** In dunklen Szenen (Ribbon „Aufbau") sieht die Gruppe auf dem TV nur, was
+beleuchtet ist oder in der Dunkelsicht einer Spielerfigur liegt; Wände und geschlossene Türen werfen
+Schatten. Der DM sieht dunkle Szenen aufgehellt. Türen öffnet ein Klick mit dem Auswahlwerkzeug.
+Wetter (Regen, Schnee, Glut, Nebelschwaden) läuft als Shader.
+
+**Kampf:** Initiative-Panel (alle würfeln, nächster Zug, TP und Zustände), Würfel-Panel
+(`2d6+3`, `4d6kh3`, Vorteil/Nachteil) und Protokoll. Änderungen an der Szene lassen sich mit
+Cmd+Z / Cmd+Shift+Z zurücknehmen.
 
 **Einstellungen › TV-Kalibrierung:** Auf dem TV erscheint ein weißes Prüfquadrat mit bekannter
 Kantenlänge in Pixeln. Die mit dem Lineal gemessene Länge eintragen, dazu die gewünschte Größe eines
@@ -62,7 +91,9 @@ Alles wird automatisch gespeichert (rund eine Sekunde nach jeder Änderung und b
 lesbare JSON-Dateien unter `~/Library/Application Support/Dungeon Copilot/library/`:
 
 ```
-settings.json                          aktive Kampagne/Session, TV-Kalibrierung
+settings.json                          aktive Kampagne/Session, TV-Kalibrierung, Thema, Panel-Anordnung
+assets/<id>/entry.json + Datei         Asset-Bibliothek
+creatures/, characters/, notes/        eigene NSCs, Charakterbögen, Kompendium-Notizen
 maps/<id>/map.json + Kartendatei       globale Kartenbibliothek (plus thumb.png)
 campaigns/<id>/campaign.json           Name, Sessions, Reihenfolge der Szenen
 campaigns/<id>/scenes/<id>.json        Szene: Karte, Figuren, Einstellungen
@@ -111,7 +142,10 @@ zeigt `macos.debug.arm64` hier ebenfalls auf die Release-Bibliothek.
 
 ## Aufbau
 
-- `src/app/` – DM-Hauptfenster mit Navigation zwischen den Arbeitsbereichen
+- `src/app/` – DM-Hauptfenster (Titelleiste, Ribbon, Dock, Statusleiste)
+- `src/ui/` – UI-Baukasten: Farb-Tokens und Themen (`look`), Icons, Ribbon, Dock-Panels, Katalogansicht
+- `src/assets/`, `src/creatures/`, `src/players/`, `src/compendium/`, `src/rules/` – die weiteren Arbeitsbereiche und Regelhelfer
+- `data/srd/` – SRD 5.1 (CC-BY-4.0), erzeugt mit `tools/build_srd.py`
 - `src/data/` – Datenmodell und `Library` (Autoload): Laden, Speichern, Kartenimport
 - `src/campaign/` – Arbeitsbereich „Kampagnen"
 - `src/maps/` – Arbeitsbereich „Karten" (Kartenbibliothek)

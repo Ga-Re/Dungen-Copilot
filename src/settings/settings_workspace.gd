@@ -1,5 +1,5 @@
-extends ScrollContainer
-## Arbeitsbereich „Einstellungen": TV-Kalibrierung über ein Prüfquadrat und Video-Dekodierung.
+extends Workspace
+## Arbeitsbereich „Einstellungen": TV-Kalibrierung über ein Prüfquadrat, Darstellung, Video und Klang.
 ##
 ## Ablauf: Auf dem TV erscheint ein weißes Quadrat mit bekannter Kantenlänge in Pixeln. Der DM
 ## misst es mit dem Lineal und trägt die Länge ein. Daraus ergibt sich, wie viele Pixel ein
@@ -8,8 +8,8 @@ extends ScrollContainer
 
 const DEFAULT_SQUARE_PX := 500.0
 
-## Der Arbeitsbereich „Spiel leiten" (ihm gehört das TV-Fenster). Wird von main.gd gesetzt.
-var play_workspace: Control
+## Der Arbeitsbereich „Spiel leiten" (ihm gehört das TV-Fenster).
+var play_workspace: Workspace
 
 var _square_spin: SpinBox
 var _show_button: Button
@@ -21,9 +21,49 @@ var _hw_check: CheckBox
 var _filling := false
 
 
+func ws_id() -> String:
+	return "settings"
+
+
+func ws_title() -> String:
+	return "Einstellungen"
+
+
+func ws_description() -> String:
+	return "TV-Kalibrierung, Darstellung, Video und Klang"
+
+
+func ws_icon() -> String:
+	return "gear"
+
+
+func ribbon_tabs() -> Array:
+	return [{"label": "Einstellungen", "groups": [
+		{"label": "TV", "buttons": [
+			{"id": "square", "icon": "measure", "label": "Prüfquadrat", "toggle": true, "accent": true, "tip": "Das Prüfquadrat auf dem TV anzeigen (öffnet die Spieleranzeige, falls nötig)"},
+		]},
+		{"label": "Daten", "buttons": [
+			{"id": "folder", "icon": "folder", "label": "Datenordner", "tip": "Den Ordner mit allen gespeicherten Daten im Finder öffnen"},
+		]},
+	]}]
+
+
+func on_tool(id: String, pressed: bool) -> void:
+	match id:
+		"square":
+			_show_button.button_pressed = pressed
+		"folder":
+			OS.shell_open(Library.root_dir)
+
+
 func _ready() -> void:
 	name = "SettingsWorkspace"
+	set_anchors_preset(Control.PRESET_FULL_RECT)
 	_build_ui()
+
+
+func ws_ready() -> void:
+	play_workspace = shell.workspace("play")
 	Library.settings_changed.connect(_refresh)
 	visibility_changed.connect(_on_visibility_changed)
 	_player().closed.connect(func() -> void: _show_button.set_pressed_no_signal(false))
@@ -35,6 +75,8 @@ func _player() -> PlayerWindow:
 
 
 func _toggle_square(on: bool) -> void:
+	if ribbon:
+		ribbon.set_pressed("square", on)
 	var player := _player()
 	if not on:
 		player.hide_calibration()
@@ -98,13 +140,16 @@ func _on_visibility_changed() -> void:
 # --- UI-Aufbau ------------------------------------------------------------------------------
 
 func _build_ui() -> void:
-	horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var scroll := ScrollContainer.new()
+	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	add_child(scroll)
 
 	var margin := MarginContainer.new()
 	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for side in ["left", "right", "top", "bottom"]:
 		margin.add_theme_constant_override("margin_" + side, 28)
-	add_child(margin)
+	scroll.add_child(margin)
 
 	var box := VBoxContainer.new()
 	box.custom_minimum_size.x = 620
@@ -112,10 +157,7 @@ func _build_ui() -> void:
 	box.add_theme_constant_override("separation", 10)
 	margin.add_child(box)
 
-	var title := Label.new()
-	title.text = "TV-Kalibrierung"
-	title.add_theme_font_size_override("font_size", 24)
-	box.add_child(title)
+	box.add_child(Ui.label("TV-Kalibrierung", "Title"))
 	box.add_child(_text("Damit ein Kartenfeld auf dem TV eine feste echte Größe hat, muss die App wissen, wie groß ein Pixel auf deinem TV ist. Das Prüfquadrat liefert diesen Wert."))
 
 	box.add_child(_heading("1. Prüfquadrat anzeigen"))
@@ -158,12 +200,7 @@ func _build_ui() -> void:
 	box.add_child(_text("Angewendet wird der Maßstab unter „Spiel leiten“ mit dem Knopf „Maßstabsgetreu“. Die Kalibrierung gilt für diesen TV in dieser Auflösung. Nach einem Wechsel von TV oder Auflösung neu messen."))
 
 
-	var video_title := Label.new()
-	video_title.text = "Animierte Karten"
-	video_title.add_theme_font_size_override("font_size", 24)
-	video_title.custom_minimum_size.y = 64
-	video_title.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-	box.add_child(video_title)
+	box.add_child(_title("Animierte Karten"))
 	_hw_check = CheckBox.new()
 	_hw_check.text = "Hardware-Dekodierung verwenden (VideoToolbox)"
 	_hw_check.toggled.connect(func(on: bool) -> void:
@@ -171,6 +208,46 @@ func _build_ui() -> void:
 		Library.apply_video_settings())
 	box.add_child(_hw_check)
 	box.add_child(_text("Spart Rechenleistung bei großen Videokarten. Falls eine animierte Karte flackert, falsche Farben zeigt oder gar nicht läuft, hier abschalten. Die Änderung gilt für Karten, die danach geöffnet werden."))
+
+
+	box.add_child(_title("Darstellung"))
+	var skin_ids := Look.skin_ids()
+	var skin := Ui.option(skin_ids.map(func(id: String) -> String: return Look.skin_label(id)), func(index: int) -> void:
+		Library.set_setting("skin", skin_ids[index])
+		say("Das Thema wird beim nächsten Start der App übernommen."))
+	skin.select(maxi(0, skin_ids.find(Library.get_setting("skin", "dark"))))
+	skin.custom_minimum_size.x = 220
+	var skin_row := HBoxContainer.new()
+	skin_row.add_theme_constant_override("separation", 12)
+	skin_row.add_child(Ui.label("Thema"))
+	skin_row.add_child(skin)
+	box.add_child(skin_row)
+	box.add_child(_text("Dunkel, Hell oder Pergament. Die Änderung gilt nach einem Neustart der App."))
+
+	box.add_child(_title("Klang"))
+	var volume := HSlider.new()
+	volume.min_value = 0.0
+	volume.max_value = 1.0
+	volume.step = 0.05
+	volume.value = float(Library.get_setting("sound_volume", 1.0))
+	volume.custom_minimum_size.x = 260
+	volume.value_changed.connect(func(value: float) -> void: Library.set_setting("sound_volume", value))
+	var volume_row := HBoxContainer.new()
+	volume_row.add_theme_constant_override("separation", 12)
+	volume_row.add_child(Ui.label("Gesamtlautstärke"))
+	volume_row.add_child(volume)
+	box.add_child(volume_row)
+	box.add_child(_text("Klänge von Assets sind zu hören, solange ihre Szene auf dem TV läuft. Ihre Lautstärke richtet sich nach dem Abstand zur nächsten Spielerfigur."))
+
+	box.add_child(_title("Inhalte und Lizenzen"))
+	box.add_child(_text("Bestiarium und Kompendium enthalten Material aus dem System Reference Document 5.1 (© Wizards of the Coast LLC), lizenziert unter Creative Commons Attribution 4.0. Die Texte sind englisch. Maschinenlesbare Fassung: 5e-bits/5e-database (MIT). Videowiedergabe: gd-hwvideo (MIT) mit FFmpeg (LGPL)."))
+
+
+func _title(text: String) -> Label:
+	var label := Ui.label(text, "Title")
+	label.custom_minimum_size.y = 64
+	label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	return label
 
 
 func _spin(parent: Control, text: String, minimum: float, maximum: float, step: float, suffix: String, on_changed: Callable) -> SpinBox:
@@ -193,7 +270,7 @@ func _heading(text: String) -> Label:
 	var label := Label.new()
 	label.text = text.to_upper()
 	label.add_theme_font_size_override("font_size", 12)
-	label.add_theme_color_override("font_color", Color(0.88, 0.72, 0.38))
+	label.add_theme_color_override("font_color", Look.c("accent"))
 	label.custom_minimum_size.y = 34
 	label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	return label
@@ -203,5 +280,5 @@ func _text(text: String) -> Label:
 	var label := Label.new()
 	label.text = text
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.modulate = Color(1, 1, 1, 0.6)
+	label.theme_type_variation = "Dim"
 	return label

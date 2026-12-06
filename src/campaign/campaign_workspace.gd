@@ -1,17 +1,9 @@
-extends VBoxContainer
-## Arbeitsbereich „Kampagnen": Baum aus Kampagnen › Sessions › Szenen zum Anlegen,
-## Umbenennen und Löschen. Bewusst schlicht – er macht das Datenmodell bedienbar.
-
-## Der DM möchte die gewählte Session spielen (Library.set_active wurde bereits aufgerufen).
-signal play_requested
+extends Workspace
+## Arbeitsbereich „Kampagnen": Baum aus Kampagnen › Sessions › Szenen zum Planen.
+## Mitte: der Baum. Werkzeuge im Ribbon, Einzelheiten der Auswahl rechts.
 
 var _tree: Tree
-var _new_session_button: Button
-var _new_scene_button: Button
-var _rename_button: Button
-var _delete_button: Button
-var _play_button: Button
-var _confirm: ConfirmationDialog
+var _details: VBoxContainer
 var _map_dialog: AcceptDialog
 var _map_list: ItemList
 var _file_dialog: FileDialog
@@ -20,9 +12,77 @@ var _scene_target: Dictionary = {}
 var _rebuild_queued := false
 
 
+func ws_id() -> String:
+	return "campaigns"
+
+
+func ws_title() -> String:
+	return "Kampagnen"
+
+
+func ws_description() -> String:
+	return "Kampagnen, Sessions und Szenen planen"
+
+
+func ws_icon() -> String:
+	return "flag"
+
+
+func ribbon_tabs() -> Array:
+	return [{"label": "Planung", "groups": [
+		{"label": "Neu", "buttons": [
+			{"id": "new_campaign", "icon": "flag", "label": "Kampagne", "tip": "Neue Kampagne mit einer ersten Session anlegen"},
+			{"id": "new_session", "icon": "calendar", "label": "Session", "tip": "Neue Session in der gewählten Kampagne anlegen"},
+			{"id": "new_scene", "icon": "scene", "label": "Szene", "tip": "Neue Szene in der gewählten Session anlegen (Karte wählen)"},
+		]},
+		{"label": "Bearbeiten", "buttons": [
+			{"id": "rename", "icon": "pencil", "label": "Umbenennen", "tip": "Den gewählten Eintrag umbenennen (auch per Doppelklick)"},
+			{"id": "delete", "icon": "trash", "label": "Löschen", "tip": "Den gewählten Eintrag in den Papierkorb verschieben"},
+		]},
+		{"label": "Spielen", "buttons": [
+			{"id": "play", "icon": "play", "label": "Session spielen", "accent": true, "tip": "Die gewählte Session aktiv schalten und zu „Spiel leiten“ wechseln"},
+		]},
+		{"label": "Daten", "buttons": [
+			{"id": "folder", "icon": "folder", "label": "Datenordner", "tip": "Den Ordner mit allen gespeicherten Daten im Finder öffnen"},
+		]},
+	]}]
+
+
+func build_panels() -> Array:
+	var parts := Ui.scroll_box(6)
+	_details = parts[1]
+	return [{"id": "properties", "title": "Eigenschaften", "icon": "list", "zone": "right", "control": parts[0]}]
+
+
+func on_tool(id: String, _pressed: bool) -> void:
+	match id:
+		"new_campaign":
+			_new_campaign()
+		"new_session":
+			_new_session()
+		"new_scene":
+			_new_scene()
+		"rename":
+			_rename()
+		"delete":
+			_ask_delete()
+		"play":
+			_play()
+		"folder":
+			OS.shell_open(Library.root_dir)
+
+
+func status_items() -> Array[String]:
+	return ["%d Kampagnen" % Library.campaigns.size()]
+
+
 func _ready() -> void:
 	name = "CampaignWorkspace"
+	set_anchors_preset(Control.PRESET_FULL_RECT)
 	_build_ui()
+
+
+func ws_ready() -> void:
 	Library.campaigns_changed.connect(_queue_rebuild)
 	Library.active_session_changed.connect(_queue_rebuild)
 	Library.maps_changed.connect(_refresh_map_list)
@@ -60,10 +120,13 @@ func _rebuild() -> void:
 func _add_item(parent: TreeItem, text: String, meta: Dictionary, selected_key: String) -> TreeItem:
 	var item := _tree.create_item(parent)
 	item.set_text(0, text)
+	item.set_icon(0, Icons.get_icon({"campaign": "flag", "session": "calendar", "scene": "scene"}[meta["kind"]]))
+	item.set_icon_max_width(0, 16)
+	item.set_icon_modulate(0, Look.c("accent") if meta["kind"] == "campaign" else Look.c("fg_dim"))
 	item.set_metadata(0, meta)
 	item.set_editable(0, true)
 	item.set_selectable(1, false)
-	item.set_custom_color(1, Color(0.88, 0.72, 0.38))
+	item.set_custom_color(1, Look.c("accent"))
 	if _key(meta) == selected_key:
 		item.select(0)
 	return item
@@ -98,11 +161,63 @@ func _select_key(key: String) -> void:
 
 func _update_buttons() -> void:
 	var meta := _selection()
-	_new_session_button.disabled = meta.is_empty()
-	_new_scene_button.disabled = not meta.has("session")
-	_rename_button.disabled = meta.is_empty()
-	_delete_button.disabled = meta.is_empty()
-	_play_button.disabled = not meta.has("session")
+	if ribbon == null:
+		return
+	ribbon.set_disabled("new_session", meta.is_empty())
+	ribbon.set_disabled("new_scene", not meta.has("session"))
+	ribbon.set_disabled("rename", meta.is_empty())
+	ribbon.set_disabled("delete", meta.is_empty())
+	ribbon.set_disabled("play", not meta.has("session"))
+	_show_details(meta)
+
+
+## Einzelheiten der Auswahl im Panel „Eigenschaften".
+func _show_details(meta: Dictionary) -> void:
+	for child in _details.get_children():
+		child.queue_free()
+	if meta.is_empty():
+		_details.add_child(Ui.hint("Wähle eine Kampagne, Session oder Szene. Eine Szene ist eine Karte mit allem, was darauf steht."))
+		return
+	var campaign: CampaignData = meta["campaign"]
+	match meta["kind"]:
+		"campaign":
+			_details.add_child(Ui.section("Kampagne"))
+			_details.add_child(Ui.row("Name", Ui.label(campaign.name)))
+			_details.add_child(Ui.row("Sessions", Ui.label(str(campaign.sessions.size()))))
+			_details.add_child(Ui.row("Szenen", Ui.label(str(campaign.scenes.size()))))
+		"session":
+			var session: SessionData = meta["session"]
+			_details.add_child(Ui.section("Session"))
+			_details.add_child(Ui.row("Name", Ui.label(session.name)))
+			_details.add_child(Ui.row("Szenen", Ui.label(str(session.scene_ids.size()))))
+			_details.add_child(Ui.row("Zustand", Ui.label("aktiv" if session == Library.active_session else "nicht aktiv")))
+		"scene":
+			var scene: SceneData = meta["scene"]
+			var map := Library.get_map(scene.map_id)
+			_details.add_child(Ui.section("Szene"))
+			_details.add_child(Ui.row("Name", Ui.label(scene.name)))
+			_details.add_child(Ui.row("Karte", Ui.label(map.name if map else "fehlt in der Bibliothek")))
+			_details.add_child(Ui.row("Inhalt", Ui.wrap("%d Figuren · %d Objekte · %d Wände · %d Türen" % [
+				scene.tokens.size(), scene.objects.size(), scene.walls.size() + scene.cliffs.size(), scene.doors.size()])))
+			if map:
+				var thumb := TextureRect.new()
+				thumb.expand_mode = TextureRect.EXPAND_FIT_WIDTH_PROPORTIONAL
+				thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+				_details.add_child(thumb)
+				Library.load_thumbnail(map, func(texture: Texture2D) -> void:
+					if is_instance_valid(thumb):
+						thumb.texture = texture)
+			_details.add_child(Ui.section("Notizen zur Szene"))
+			var notes := TextEdit.new()
+			notes.text = scene.notes
+			notes.custom_minimum_size.y = 140
+			notes.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+			notes.placeholder_text = "Vorlesetext, Fallen, Schätze, was hier passieren soll …"
+			notes.focus_exited.connect(func() -> void:
+				if notes.text != scene.notes:
+					scene.notes = notes.text
+					Library.touch_scene(campaign, scene))
+			_details.add_child(notes)
 
 
 # --- Aktionen -------------------------------------------------------------------------------
@@ -172,15 +287,15 @@ func _ask_delete() -> void:
 	if meta.is_empty():
 		return
 	_pending_delete = meta
+	var text := ""
 	match meta["kind"]:
 		"campaign":
-			_confirm.dialog_text = "Kampagne „%s“ mit allen Sessions und Szenen löschen?" % meta["campaign"].name
+			text = "Kampagne „%s“ mit allen Sessions und Szenen löschen?" % meta["campaign"].name
 		"session":
-			_confirm.dialog_text = "Session „%s“ und ihre Szenen löschen?" % meta["session"].name
+			text = "Session „%s“ und ihre Szenen löschen?" % meta["session"].name
 		"scene":
-			_confirm.dialog_text = "Szene „%s“ löschen?" % meta["scene"].name
-	_confirm.dialog_text += "\nDie Dateien landen im Papierkorb."
-	_confirm.popup_centered()
+			text = "Szene „%s“ löschen?" % meta["scene"].name
+	Ui.confirm(self, "Löschen", text + "\n\nDie Dateien landen im Papierkorb.", "Löschen", _delete_confirmed)
 
 
 func _delete_confirmed() -> void:
@@ -200,7 +315,8 @@ func _play() -> void:
 	if not meta.has("session"):
 		return
 	Library.set_active(meta["campaign"], meta["session"])
-	play_requested.emit()
+	say("Session „%s“ ist jetzt aktiv." % meta["session"].name)
+	shell.show_workspace("play")
 
 
 # --- Kartenauswahl ----------------------------------------------------------------------------
@@ -232,40 +348,12 @@ func _on_map_imported(map: MapEntry) -> void:
 			_map_list.ensure_current_is_visible()
 
 
-# --- UI-Aufbau ------------------------------------------------------------------------------
+# --- Aufbau ---------------------------------------------------------------------------------
 
 func _build_ui() -> void:
-	add_theme_constant_override("separation", 0)
-
-	var margin := MarginContainer.new()
-	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 8)
-	add_child(margin)
-	var bar := HBoxContainer.new()
-	bar.add_theme_constant_override("separation", 6)
-	margin.add_child(bar)
-
-	bar.add_child(_button("Neue Kampagne", _new_campaign))
-	_new_session_button = _button("Neue Session", _new_session)
-	bar.add_child(_new_session_button)
-	_new_scene_button = _button("Neue Szene …", _new_scene)
-	bar.add_child(_new_scene_button)
-	bar.add_child(VSeparator.new())
-	_rename_button = _button("Umbenennen", _rename)
-	bar.add_child(_rename_button)
-	_delete_button = _button("Löschen", _ask_delete)
-	bar.add_child(_delete_button)
-	bar.add_child(VSeparator.new())
-	_play_button = _button("▶  Session spielen", _play)
-	bar.add_child(_play_button)
-
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bar.add_child(spacer)
-	bar.add_child(_button("Datenordner öffnen", func() -> void: OS.shell_open(Library.root_dir)))
-
 	_tree = Tree.new()
-	_tree.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_tree.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_tree.add_theme_stylebox_override("panel", Look.box(Look.c("canvas"), Color.TRANSPARENT, 0, 0, 12))
 	_tree.hide_root = true
 	_tree.columns = 2
 	_tree.set_column_expand(0, true)
@@ -273,21 +361,15 @@ func _build_ui() -> void:
 	_tree.set_column_custom_minimum_width(1, 80)
 	_tree.item_selected.connect(_update_buttons)
 	_tree.item_edited.connect(_on_item_edited)
+	_tree.item_activated.connect(_rename)
 	add_child(_tree)
-
-	_confirm = ConfirmationDialog.new()
-	_confirm.title = "Löschen"
-	_confirm.ok_button_text = "Löschen"
-	_confirm.cancel_button_text = "Abbrechen"
-	_confirm.confirmed.connect(_delete_confirmed)
-	add_child(_confirm)
 
 	_map_dialog = AcceptDialog.new()
 	_map_dialog.title = "Karte für die neue Szene wählen"
 	_map_dialog.ok_button_text = "Szene anlegen"
 	_map_dialog.confirmed.connect(_create_scene_from_selected_map)
 	add_child(_map_dialog)
-	var dialog_box := VBoxContainer.new()
+	var dialog_box := Ui.vbox(8)
 	_map_dialog.add_child(dialog_box)
 	_map_list = ItemList.new()
 	_map_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -296,7 +378,8 @@ func _build_ui() -> void:
 		_map_dialog.hide()
 		_create_scene_from_selected_map())
 	dialog_box.add_child(_map_list)
-	dialog_box.add_child(_button("Bild oder Video in die Bibliothek importieren …", func() -> void: _file_dialog.popup_centered_ratio(0.6)))
+	dialog_box.add_child(Ui.button("Bild oder Video in die Bibliothek importieren …", func() -> void: _file_dialog.popup_centered_ratio(0.6), "import"))
+	dialog_box.add_child(Ui.hint("Leere Karten zum Bauen von Grund auf legst du im Arbeitsbereich „Karten“ an."))
 
 	_file_dialog = FileDialog.new()
 	_file_dialog.access = FileDialog.ACCESS_FILESYSTEM
@@ -305,10 +388,3 @@ func _build_ui() -> void:
 	_file_dialog.filters = PackedStringArray([Library.import_filter()])
 	_file_dialog.files_selected.connect(_on_import_files)
 	add_child(_file_dialog)
-
-
-func _button(text: String, action: Callable) -> Button:
-	var button := Button.new()
-	button.text = text
-	button.pressed.connect(action)
-	return button

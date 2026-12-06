@@ -5,6 +5,8 @@ extends RefCounted
 const KIND_IMAGE := "image"
 const KIND_VIDEO := "video"
 const KIND_PROCEDURAL := "procedural"
+## Leere, einfarbige Karte zum Bauen von Grund auf (params["color"]).
+const KIND_BLANK := "blank"
 
 var id := ""
 var name := "Karte"

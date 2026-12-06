@@ -1,20 +1,26 @@
 shader_type canvas_item;
 render_mode light_only;
-// Fläche, auf die die Sicht-Lichter der Spielerfiguren fallen (siehe VisionLayer).
-// Zusätzlich zu den Schatten der Wände rechnet light() hier die Klippen ein:
-//  - Von unten blockiert eine Klippe die Sicht wie eine Wand.
-//  - Von oben verdeckt die Kante unten einen Streifen, der mit dem Abstand des Betrachters zur
-//    Kante wächst (Strahlensatz): Wer an der Kante steht, sieht bis ganz hinunter.
+// Beleuchtete Fläche der Sichtmaske. Jede Spielerfigur ist ein 2D-Licht; Wände und geschlossene
+// Türen werfen Schatten (das erledigt die Engine). Hier kommt dazu:
+//  - Klippen: von unten blickdicht, von oben ein toter Streifen hinter der Kante (Strahlensatz).
+//  - Dunkle Szenen: Die Figur sieht weit, aber nur Beleuchtetes – plus ihre Dunkelsicht im Nahbereich.
+//    Der Rotkanal der Lichtfarbe trägt dafür den Anteil der Dunkelsicht an der Reichweite.
 
 const int MAX_CLIFF_SEGMENTS = 128;
 
-// Kartenpixel pro Texel dieses Render-Targets.
 uniform vec2 world_per_texel = vec2(4.0);
 uniform int cliff_count = 0;
-// Je Segment: Anfang (xy) und Ende (zw) in Kartenpixeln. Bergab liegt rechts der Zeichenrichtung.
 uniform vec4 cliff_segments[MAX_CLIFF_SEGMENTS];
-// Je Segment: Klippenhöhe geteilt durch Augenhöhe.
 uniform float cliff_factors[MAX_CLIFF_SEGMENTS];
+
+uniform bool dark = false;
+uniform sampler2D illumination : filter_linear, repeat_disable;
+uniform vec2 mask_size = vec2(512.0);
+uniform float far_radius = 4000.0;
+// Dunkelsicht je Betrachter: xy = Position in Karten-Pixeln, z = Reichweite in Karten-Pixeln.
+const int MAX_VIEWERS = 32;
+uniform int viewer_count = 0;
+uniform vec3 viewer_dark[MAX_VIEWERS];
 
 float cross2(vec2 a, vec2 b) {
 	return a.x * b.y - a.y * b.x;
@@ -33,7 +39,6 @@ void light() {
 			continue;
 		}
 		vec2 to_a = a - viewer;
-		// Der Sichtstrahl trifft die Kante bei viewer + t * ray (t = 1 wäre der Bildpunkt selbst).
 		float t = cross2(to_a, edge) / denom;
 		float u = cross2(to_a, ray) / denom;
 		if (t <= 0.0 || t >= 1.0 || u < 0.0 || u > 1.0) {
@@ -45,5 +50,19 @@ void light() {
 			break;
 		}
 	}
-	LIGHT = vec4(LIGHT_COLOR.rgb * COLOR.rgb * LIGHT_ENERGY, LIGHT_COLOR.a) * visible;
+	float seen = 1.0;
+	if (dark) {
+		float near_radius = 0.0;
+		for (int i = 0; i < viewer_count; i++) {
+			if (distance(viewer_dark[i].xy, viewer) < world_per_texel.x * 2.0) {
+				near_radius = max(near_radius, viewer_dark[i].z);
+			}
+		}
+		float near = near_radius > 1.0 ? 1.0 - smoothstep(near_radius * 0.9, near_radius, length(ray)) : 0.0;
+		vec3 il = texture(illumination, FRAGCOORD.xy / mask_size).rgb;
+		float lit = smoothstep(0.05, 0.2, max(il.r, max(il.g, il.b)));
+		seen = max(near, lit);
+	}
+	// Gemessen (Godot 4.7): Auf die Maske wirkt allein der Alphakanal von LIGHT, die Farbe nicht.
+	LIGHT = vec4(1.0, 1.0, 1.0, LIGHT_COLOR.a * seen * visible);
 }

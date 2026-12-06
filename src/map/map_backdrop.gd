@@ -35,6 +35,10 @@ func build(p_map: MapEntry) -> void:
 		map_size = map.size
 		if map.kind == MapEntry.KIND_PROCEDURAL:
 			add_child(_make_rect(_procedural_material()))
+		elif map.kind == MapEntry.KIND_BLANK:
+			var ground := _make_rect(null)
+			ground.color = Color.from_string(map.params.get("color", ""), Color.DIM_GRAY)
+			add_child(ground)
 		elif map.kind == MapEntry.KIND_VIDEO:
 			if Library.video_supported():
 				_video = VideoStreamPlayer.new()
