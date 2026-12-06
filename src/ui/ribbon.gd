@@ -85,7 +85,11 @@ func _make_tool(spec: Dictionary, radio_groups: Dictionary) -> Button:
 	button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 	button.expand_icon = false
 	button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	button.custom_minimum_size = Vector2(64, 60)
+	# So breit, dass das längste Wort der Beschriftung passt – nie mitten im Wort umbrechen.
+	var widest := 0.0
+	for word in String(spec["label"]).split(" "):
+		widest = maxf(widest, Look.font_ui.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, Look.FONT_TINY).x)
+	button.custom_minimum_size = Vector2(maxf(64.0, ceilf(widest) + 14.0), 60)
 	button.tooltip_text = spec.get("tip", spec["label"])
 	var id: String = spec["id"]
 	if spec.has("radio"):

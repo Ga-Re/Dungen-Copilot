@@ -95,6 +95,10 @@ const PATHS := {
 	"flip": "<path d='M12 3v18M8 7l-5 5 5 5zM16 7l5 5-5 5z'/>",
 	"front": "<path d='M4 4h10v10H4z'/><path d='M10 14v6h10V10h-6'/>",
 	"speaker": "<path d='M4 9v6h4l5 4V5L8 9zM16 9a4 4 0 0 1 0 6'/>",
+	"more": "<circle cx='5' cy='12' r='1.2'/><circle cx='12' cy='12' r='1.2'/><circle cx='19' cy='12' r='1.2'/>",
+	"side_left": "<rect x='3' y='4' width='18' height='16' rx='1.500'/><path d='M9 4v16M5.500 8h1M5.500 11h1'/>",
+	"side_right": "<rect x='3' y='4' width='18' height='16' rx='1.500'/><path d='M15 4v16M17.500 8h1M17.500 11h1'/>",
+	"side_bottom": "<rect x='3' y='4' width='18' height='16' rx='1.500'/><path d='M3 14h18M6 17h3'/>",
 	"hand": "<path d='M8 12V5.500a1.500 1.500 0 0 1 3 0V11M11 10V4.500a1.500 1.500 0 0 1 3 0V11M14 11V6a1.500 1.500 0 0 1 3 0v8c0 4-2 7-6 7-3 0-4.500-1.500-6-4l-2-4a1.500 1.500 0 0 1 2.500-1.500L8 14'/>",
 }
 

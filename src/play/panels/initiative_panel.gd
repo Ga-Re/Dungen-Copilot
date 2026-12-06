@@ -14,7 +14,7 @@ var _filling := false
 func _init(p_workspace: Workspace) -> void:
 	workspace = p_workspace
 	add_theme_constant_override("separation", 0)
-	var bar := Ui.hbox(4)
+	var bar := Ui.flow(4)
 	add_child(Ui.padded(bar, 6))
 	bar.add_child(Ui.button("Alle würfeln", roll_all, "dice"))
 	var add := Ui.button("Auswahl dazu", add_selected, "plus")

@@ -224,6 +224,19 @@ func _build_ui() -> void:
 	box.add_child(skin_row)
 	box.add_child(_text("Dunkel, Hell oder Pergament. Die Änderung gilt nach einem Neustart der App."))
 
+	var scales := [0.9, 1.0, 1.1, 1.25, 1.4]
+	var scale_option := Ui.option(scales.map(func(v: float) -> String: return "%d %%" % roundi(v * 100.0)), func(index: int) -> void:
+		Library.set_setting("ui_scale", scales[index])
+		shell.call("apply_ui_scale"))
+	scale_option.select(maxi(0, scales.find(float(Library.get_setting("ui_scale", 1.0)))))
+	scale_option.custom_minimum_size.x = 220
+	var scale_row := HBoxContainer.new()
+	scale_row.add_theme_constant_override("separation", 12)
+	scale_row.add_child(Ui.label("Größe"))
+	scale_row.add_child(scale_option)
+	box.add_child(scale_row)
+	box.add_child(_text("Vergrößert Schrift, Symbole und Abstände der ganzen Oberfläche. Gilt sofort; die Spieleranzeige auf dem TV bleibt unverändert."))
+
 	box.add_child(_title("Klang"))
 	var volume := HSlider.new()
 	volume.min_value = 0.0

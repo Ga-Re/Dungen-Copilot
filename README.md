@@ -14,12 +14,20 @@ godot --path . -e     # Projekt im Godot-Editor öffnen
 Alle acht Arbeitsbereiche sind funktional: **Spiel leiten**, **Kampagnen**, **Karten**, **Assets**,
 **Kreaturen**, **Spieler**, **Kompendium** und **Einstellungen**.
 
-**Oberfläche:** Vier Zeilen – Titelleiste (Rückgängig/Wiederholen, Dokument, Speicherstand, TV-Status,
-Menü „Fenster"), Ribbon (Arbeitsbereichs-Umschalter, Reiter, Werkzeuggruppen), Dock-Bereich
-(Arbeitsfläche in der Mitte, Panels links und rechts über die ganze Höhe, unten dazwischen: einklappbar, als eigenes, rahmenloses Fenster ablösbar,
-am Kopf ziehbar – an eine andere Stelle, in eine andere Zone oder als neue Spalte neben eine
-vorhandene, auch aus einem abgelösten Fenster zurück; Anordnung wird je Arbeitsbereich gemerkt) und Statusleiste. Werkzeuge stehen nur im Ribbon. Themen
-Dunkel, Hell und Pergament unter Einstellungen (gilt nach Neustart).
+**Oberfläche:** Titelleiste (Rückgängig/Wiederholen, Dokument, Speicherstand, TV-Status, Schalter
+für die drei Panel-Zonen, Menü „Panels"), links die Leiste mit allen Arbeitsbereichen (Cmd/Strg+1 … 8),
+daneben Ribbon (Reiter, Werkzeuggruppen), Dock-Bereich und Statusleiste. Werkzeuge stehen nur im
+Ribbon. Themen Dunkel, Hell und Pergament unter Einstellungen (gilt nach Neustart); dort lässt sich
+auch die Größe der Oberfläche einstellen (90–140 %, gilt sofort).
+
+**Panels:** Arbeitsfläche in der Mitte, Panels als Karten links und rechts über die ganze Höhe und
+unten dazwischen. Ein Klick auf den Kopf klappt ein Panel ein oder aus (per Tab erreichbar, Enter
+schaltet). Am Kopf gezogen wandert es an eine andere Stelle, in eine andere Zone, als neue Spalte
+neben eine vorhandene oder – außerhalb losgelassen – in ein eigenes, rahmenloses Fenster. Dasselbe
+bietet das Menü am Panelkopf („…" oder Rechtsklick): lösen, nach links/rechts/unten verschieben,
+ausblenden. Ganze Zonen blenden die drei Schalter in der Titelleiste aus und ein; das Menü „Panels"
+zeigt alle Panels des Arbeitsbereichs und setzt die Anordnung zurück. Die Anordnung wird je
+Arbeitsbereich gemerkt.
 
 **Filter:** Karten und Assets tragen Typ, Subtyp, Biom und Tags (Karten zusätzlich eine Beschreibung).
 Gefiltert wird über die Auswahlfelder neben der Suche oder im Browser; die Suche durchsucht alle Felder.
@@ -149,7 +157,7 @@ zeigt `macos.debug.arm64` hier ebenfalls auf die Release-Bibliothek.
 
 ## Aufbau
 
-- `src/app/` – DM-Hauptfenster (Titelleiste, Ribbon, Dock, Statusleiste)
+- `src/app/` – DM-Hauptfenster (Titelleiste, Arbeitsbereichs-Leiste, Ribbon, Dock, Statusleiste)
 - `src/ui/` – UI-Baukasten: Farb-Tokens und Themen (`look`), Icons, Ribbon, Dock-Panels, Katalogansicht
 - `src/assets/`, `src/creatures/`, `src/players/`, `src/compendium/`, `src/rules/` – die weiteren Arbeitsbereiche und Regelhelfer
 - `data/srd/2014`, `data/srd/2024` – SRD 5.1 und 5.2 (CC-BY-4.0), erzeugt mit `tools/build_srd.py`

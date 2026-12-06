@@ -4,13 +4,17 @@ extends HBoxContainer
 ##
 ## Links und rechts reichen über die ganze Höhe; die untere Zone liegt zwischen ihnen unter der
 ## Arbeitsfläche. Die Seitenzonen bestehen aus beliebig vielen Spalten nebeneinander, jede Spalte
-## stapelt Panels. Spalten und die untere Zone lassen sich an ihrem Rand in der Größe ziehen,
-## Zonen auf eine schmale Leiste einklappen.
-## Panels lassen sich einklappen, über das Menü „Fenster" ausblenden und in ein eigenes Fenster
-## lösen (das auch auf einen anderen Bildschirm darf). Am Kopf gezogen wandert ein Panel an eine
-## andere Stelle, in eine andere Spalte oder Zone oder als neue Spalte neben eine vorhandene; das
-## gilt auch für gelöste Panels. Außerhalb der Zonen losgelassen wird es ein Fenster.
+## stapelt Panels als Karten. Spalten und die untere Zone lassen sich an ihrem Rand in der Größe
+## ziehen; ganze Zonen blendet die Hülle über die Schalter in der Titelleiste aus und ein.
+## Panels lassen sich mit einem Klick auf den Kopf einklappen, über das Menü „Panels" ausblenden
+## und in ein eigenes Fenster lösen (das auch auf einen anderen Bildschirm darf). Am Kopf gezogen
+## wandert ein Panel an eine andere Stelle, in eine andere Spalte oder Zone oder als neue Spalte
+## neben eine vorhandene; das gilt auch für gelöste Panels. Außerhalb der Zonen losgelassen wird
+## es ein Fenster. Dasselbe geht ohne Ziehen über das Menü am Panelkopf.
 ## Die Anordnung merkt sich das Gerät.
+
+## Abstand zwischen den Panel-Karten und zum Rand der Zone.
+const GAP := 4
 
 const ZONES := ["left", "right", "bottom"]
 const DEFAULT_SIZE := {"left": 270.0, "right": 330.0, "bottom": 230.0}
@@ -47,7 +51,6 @@ func _init() -> void:
 	var left: _Zone = _zones["left"]
 	var right: _Zone = _zones["right"]
 	var bottom: _Zone = _zones["bottom"]
-	add_child(left.strip)
 	add_child(left)
 	_center_column = VBoxContainer.new()
 	_center_column.add_theme_constant_override("separation", 0)
@@ -59,9 +62,7 @@ func _init() -> void:
 	_center_column.add_child(_center_holder)
 	_center_column.add_child(bottom.columns[0].splitter)
 	_center_column.add_child(bottom)
-	_center_column.add_child(bottom.strip)
 	add_child(right)
-	add_child(right.strip)
 	visibility_changed.connect(_on_visibility_changed)
 	_marker = _DropMarker.new()
 	_marker.top_level = true
@@ -82,15 +83,14 @@ func _process(_delta: float) -> void:
 	var side: Array[_Column] = []
 	for zone_name: String in ["left", "right"]:
 		var zone: _Zone = _zones[zone_name]
-		if zone.strip.visible:
-			fixed += zone.strip.get_combined_minimum_size().x
 		if not zone.visible:
 			continue
+		fixed += GAP
 		for column in zone.columns:
 			if column.visible:
 				side.append(column)
 				wanted += column.extent
-				fixed += 5.0
+				fixed += 5.0 + GAP
 	var scale_x := clampf((room.x - fixed) / maxf(wanted, 1.0), 0.0, 1.0)
 	for column in side:
 		var width := maxf(MIN_COLUMN, floorf(column.extent * scale_x))
@@ -156,6 +156,29 @@ func reveal(panel_id: String) -> void:
 		save_state()
 
 
+## True, wenn in der Zone mindestens ein eingeblendetes Panel angedockt ist.
+func zone_has_panels(zone_name: String) -> bool:
+	return (_zones[zone_name] as _Zone).has_panels()
+
+
+func zone_open(zone_name: String) -> bool:
+	var zone: _Zone = _zones[zone_name]
+	return zone.has_panels() and not zone.collapsed
+
+
+## Blendet eine ganze Zone aus oder wieder ein.
+func set_zone_open(zone_name: String, on: bool) -> void:
+	(_zones[zone_name] as _Zone).set_collapsed(not on)
+	save_state()
+
+
+## Panels in der Reihenfolge, in der der Arbeitsbereich sie angelegt hat.
+func ordered_panels() -> Array:
+	var list := panels.values()
+	list.sort_custom(func(a: DockPanel, b: DockPanel) -> bool: return a.spec["_index"] < b.spec["_index"])
+	return list
+
+
 func save_state() -> void:
 	if layout_id.is_empty():
 		return
@@ -217,7 +240,6 @@ func move_panel(panel: DockPanel, zone_name: String, col: int, index: int, new_c
 
 func _put(panel: DockPanel, column: _Column, index: int) -> void:
 	panel.get_parent().remove_child(panel)
-	panel.strip_button.get_parent().remove_child(panel.strip_button)
 	column.zone.adopt(panel, column, index)
 	panel.set_collapsed(panel.collapsed, false)
 
@@ -308,39 +330,31 @@ func _on_visibility_changed() -> void:
 			panel.window.visible = is_visible_in_tree() and panel.shown
 
 
-## Eine Zone: links und rechts Spalten nebeneinander, unten eine Reihe von Panels. Dazu die
-## Einklapp-Leiste mit einem Knopf je Panel.
+## Eine Zone: links und rechts Spalten nebeneinander, unten eine Reihe von Panels.
 class _Zone extends PanelContainer:
 	var dock: DockArea
 	var zone_name := ""
 	## True für die Seitenzonen (Spalten, in denen Panels übereinander liegen).
 	var vertical := true
 	var collapsed := false
-	var strip: PanelContainer
 	var columns: Array[_Column] = []
 	var _row: HBoxContainer
-	var _strip_box: BoxContainer
-	var _toggle: Button
 
 	func setup(p_dock: DockArea, p_name: String) -> void:
 		dock = p_dock
 		zone_name = p_name
 		vertical = zone_name != "bottom"
-		add_theme_stylebox_override("panel", Look.box(Look.c("edge"), Color.TRANSPARENT, 0))
+		var style := Look.box(Look.c("bg"), Color.TRANSPARENT, 0, 0, DockArea.GAP)
+		# Zur Arbeitsfläche hin liegt der Trenner; dort braucht es keinen weiteren Rand.
+		match zone_name:
+			"left": style.content_margin_right = 0
+			"right": style.content_margin_left = 0
+			"bottom": style.content_margin_top = 0
+		add_theme_stylebox_override("panel", style)
 		clip_contents = true
 		_row = HBoxContainer.new()
 		_row.add_theme_constant_override("separation", 0)
 		add_child(_row)
-
-		strip = PanelContainer.new()
-		strip.add_theme_stylebox_override("panel", Look.box(Look.c("shell"), Color.TRANSPARENT, 0, 0, 2))
-		_strip_box = VBoxContainer.new() if vertical else HBoxContainer.new()
-		_strip_box.add_theme_constant_override("separation", 2)
-		strip.add_child(_strip_box)
-		_toggle = Ui.icon_button("chevron_left", "Zone ein- oder ausklappen", func() -> void:
-			set_collapsed(not collapsed)
-			dock.save_state())
-		_strip_box.add_child(_toggle)
 		if not vertical:
 			insert_column(0)
 
@@ -356,7 +370,7 @@ class _Zone extends PanelContainer:
 		var fresh := _Column.new()
 		fresh.zone = self
 		fresh.vertical = vertical
-		fresh.add_theme_constant_override("separation", 1)
+		fresh.add_theme_constant_override("separation", DockArea.GAP)
 		fresh.clip_contents = true
 		fresh.size_flags_horizontal = Control.SIZE_FILL if vertical else Control.SIZE_EXPAND_FILL
 		var s := _Splitter.new()
@@ -389,22 +403,24 @@ class _Zone extends PanelContainer:
 			_rebuild_row()
 		refresh()
 
-	## Nimmt ein Panel auf, das schon einen Knopf in einer Leiste hat.
+	## Nimmt ein Panel aus einer anderen Spalte oder Zone auf.
 	func adopt(panel: DockPanel, target: _Column, index: int) -> void:
 		panel.zone = self
 		target.add_child(panel)
 		if index >= 0:
 			target.move_child(panel, index)
-		_strip_box.add_child(panel.strip_button)
 		refresh()
 
 	func add_panel(panel: DockPanel, col: int) -> void:
 		panel.zone = self
 		column(col).add_child(panel)
-		var shortcut := Ui.icon_button(panel.spec.get("icon", "panels"), panel.title, func() -> void:
-			dock.reveal(panel.id))
-		_strip_box.add_child(shortcut)
-		panel.strip_button = shortcut
+
+	func has_panels() -> bool:
+		for c in columns:
+			for panel in c.get_children():
+				if panel.visible:
+					return true
+		return false
 
 	func set_collapsed(on: bool) -> void:
 		collapsed = on
@@ -422,10 +438,6 @@ class _Zone extends PanelContainer:
 			c.splitter.visible = shows and not collapsed
 			any = any or shows
 		visible = any and not collapsed
-		strip.visible = dock.panels.values().any(func(p: DockPanel) -> bool: return p.zone == self)
-		var open_icon := {"left": "chevron_left", "right": "chevron_right", "bottom": "chevron_down"}
-		var closed_icon := {"left": "chevron_right", "right": "chevron_left", "bottom": "chevron_up"}
-		_toggle.icon = Icons.get_icon((closed_icon if collapsed or not any else open_icon)[zone_name])
 
 
 ## Eine Spalte einer Seitenzone (Panels übereinander) bzw. die Reihe der unteren Zone.
@@ -443,8 +455,16 @@ class _Column extends BoxContainer:
 class _Splitter extends Control:
 	var column: _Column
 	var _dragging := false
+	var _hot := false
 
 	func _ready() -> void:
+		tooltip_text = "Ziehen: Größe ändern"
+		mouse_entered.connect(func() -> void:
+			_hot = true
+			queue_redraw())
+		mouse_exited.connect(func() -> void:
+			_hot = false
+			queue_redraw())
 		if column.zone.vertical:
 			custom_minimum_size = Vector2(5, 0)
 			mouse_default_cursor_shape = Control.CURSOR_HSIZE
@@ -453,11 +473,12 @@ class _Splitter extends Control:
 			mouse_default_cursor_shape = Control.CURSOR_VSIZE
 
 	func _draw() -> void:
-		draw_rect(Rect2(Vector2.ZERO, size), Look.c("edge"))
+		draw_rect(Rect2(Vector2.ZERO, size), Look.c("sel", 0.8) if _hot or _dragging else Look.c("bg"))
 
 	func _gui_input(event: InputEvent) -> void:
 		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 			_dragging = event.pressed
+			queue_redraw()
 			if not _dragging:
 				column.zone.dock.save_state()
 		elif event is InputEventMouseMotion and _dragging:

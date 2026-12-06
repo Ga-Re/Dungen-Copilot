@@ -13,7 +13,7 @@ func _init(p_workspace: Workspace) -> void:
 	add_theme_constant_override("separation", 6)
 	var box := Ui.vbox(6)
 	add_child(Ui.padded(box))
-	var quick := Ui.hbox(4)
+	var quick := Ui.flow(4)
 	box.add_child(quick)
 	for sides: int in [4, 6, 8, 10, 12, 20, 100]:
 		var b := Ui.button("W%d" % sides, roll.bind("1d%d" % sides, true))
@@ -25,9 +25,10 @@ func _init(p_workspace: Workspace) -> void:
 	_modifier.tooltip_text = "Wird zu den Schnellwürfen addiert"
 	quick.add_child(_modifier)
 
-	var row := Ui.hbox(4)
+	var row := Ui.flow(4)
 	box.add_child(row)
 	_input = Ui.line_edit("z. B. 2d6+3, 4d6kh3, 1d20+5")
+	_input.custom_minimum_size.x = 150
 	_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_input.text_submitted.connect(func(text: String) -> void: roll(text))
 	row.add_child(_input)

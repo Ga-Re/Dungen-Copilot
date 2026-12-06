@@ -5,13 +5,14 @@ extends RefCounted
 ## Jede Farbe hat einen Namen (Token). Ein Thema setzt dieselben Namen auf andere Werte.
 ## Komponenten fragen `Look.c("accent")` oder nutzen die Typ-Varianten des Themes
 ## (z. B. `theme_type_variation = "Primary"`), statt Farben fest einzutragen.
+## Textfarben halten auf allen Flächen mindestens 4,5:1 Kontrast (auch `fg_faint` für Hinweise).
 
 const SKINS := {
 	"dark": {
 		"label": "Dunkel",
 		"bg": "17191d", "shell": "22252a", "ribbon": "2a2d33", "panel": "2b2f35", "panel2": "343840",
 		"input": "1d2024", "line": "3e434b", "line_soft": "30343a", "edge": "111316", "canvas": "0e0f11",
-		"overlay": "22252aed", "fg": "dadee4", "fg_dim": "9aa2ad", "fg_faint": "69717c",
+		"overlay": "22252aed", "fg": "dadee4", "fg_dim": "aab1bb", "fg_faint": "9098a3",
 		"accent": "e2a03c", "accent_soft": "e2a03c29", "on_accent": "1b1508",
 		"sel": "3f9de2", "sel_soft": "3f9de22e",
 		"ok": "5db776", "warn": "e3b341", "crit": "e2554c", "arcane": "a77bf3",
@@ -20,8 +21,8 @@ const SKINS := {
 		"label": "Hell",
 		"bg": "d9dce1", "shell": "eceef1", "ribbon": "f4f5f7", "panel": "f1f2f4", "panel2": "e2e5e9",
 		"input": "ffffff", "line": "b9bfc8", "line_soft": "d3d7dd", "edge": "aeb4bd", "canvas": "c9cdd3",
-		"overlay": "eceef1ed", "fg": "1d2127", "fg_dim": "4c5560", "fg_faint": "76808c",
-		"accent": "b06c0e", "accent_soft": "b06c0e26", "on_accent": "ffffff",
+		"overlay": "eceef1ed", "fg": "1d2127", "fg_dim": "4c5560", "fg_faint": "616a75",
+		"accent": "9a5f0c", "accent_soft": "9a5f0c26", "on_accent": "ffffff",
 		"sel": "1672c4", "sel_soft": "1672c426",
 		"ok": "2f8a4b", "warn": "9a6c00", "crit": "c23a31", "arcane": "7446c9",
 	},
@@ -29,7 +30,7 @@ const SKINS := {
 		"label": "Pergament",
 		"bg": "cbbd9c", "shell": "e6dcc2", "ribbon": "efe6cf", "panel": "ebe1c8", "panel2": "ddd0b0",
 		"input": "f8f2e1", "line": "b3a17a", "line_soft": "cfc09d", "edge": "9c8a63", "canvas": "bcae8c",
-		"overlay": "e6dcc2ed", "fg": "2c2416", "fg_dim": "5a4d35", "fg_faint": "837454",
+		"overlay": "e6dcc2ed", "fg": "2c2416", "fg_dim": "50442e", "fg_faint": "6a5c3d",
 		"accent": "9c3b1b", "accent_soft": "9c3b1b26", "on_accent": "fff6e4",
 		"sel": "22689a", "sel_soft": "22689a26",
 		"ok": "3c7a3a", "warn": "8a6100", "crit": "b0302a", "arcane": "6d44b0",
@@ -166,6 +167,24 @@ static func _build() -> void:
 	t.set_constant("icon_max_width", "RibbonTool", 26)
 	t.set_constant("line_spacing", "RibbonTool", -2)
 
+	# Eintrag der Arbeitsbereichs-Leiste: Symbol über Beschriftung, der aktive mit Akzentkante.
+	t.set_type_variation("RailItem", "Button")
+	var rail_active := _button_box(c("accent_soft"), Color.TRANSPARENT, 2, 7)
+	rail_active.border_color = c("accent")
+	rail_active.border_width_left = 3
+	rail_active.set_corner_radius_all(0)
+	for state in ["normal", "disabled"]:
+		t.set_stylebox(state, "RailItem", _button_box(Color.TRANSPARENT, Color.TRANSPARENT, 2, 7))
+	t.set_stylebox("hover", "RailItem", _button_box(c("panel2"), Color.TRANSPARENT, 2, 7))
+	t.set_stylebox("pressed", "RailItem", rail_active)
+	t.set_stylebox("hover_pressed", "RailItem", rail_active)
+	_font_colors(t, "RailItem", c("fg_dim"))
+	for state in ["hover", "pressed", "hover_pressed"]:
+		t.set_color("font_%s_color" % state, "RailItem", c("fg"))
+		t.set_color("icon_%s_color" % state, "RailItem", c("fg") if state == "hover" else c("accent"))
+	t.set_font_size("font_size", "RailItem", FONT_TINY)
+	t.set_constant("icon_max_width", "RailItem", 24)
+
 	# Aktiv geschaltet (z. B. „live"): Akzentfarbe.
 	t.set_type_variation("RibbonToolAccent", "RibbonTool")
 	t.set_stylebox("pressed", "RibbonToolAccent", _button_box(c("accent_soft"), c("accent"), 4, 4))
@@ -213,6 +232,9 @@ static func _build() -> void:
 	t.set_font("font", "Head", font_head)
 	t.set_font_size("font_size", "Head", FONT_SMALL)
 	t.set_color("font_color", "Head", c("fg_dim"))
+	t.set_type_variation("PanelTitle", "Label")
+	t.set_font("font", "PanelTitle", font_head)
+	t.set_font_size("font_size", "PanelTitle", FONT_SIZE)
 	t.set_type_variation("Title", "Label")
 	t.set_font("font", "Title", font_head)
 	t.set_font_size("font_size", "Title", 22)
@@ -270,6 +292,9 @@ static func _build() -> void:
 		t.set_color("font_selected_color", type, c("fg"))
 		t.set_color("font_hovered_color", type, c("fg"))
 		t.set_color("guide_color", type, Color.TRANSPARENT)
+	for state in ["title_button_normal", "title_button_hover", "title_button_pressed"]:
+		t.set_stylebox(state, "Tree", _button_box(c("panel2"), Color.TRANSPARENT, 6, 3))
+	t.set_color("title_button_color", "Tree", c("fg_dim"))
 	t.set_color("relationship_line_color", "Tree", c("line_soft"))
 	t.set_color("children_hl_line_color", "Tree", c("line"))
 	t.set_color("parent_hl_line_color", "Tree", c("line"))

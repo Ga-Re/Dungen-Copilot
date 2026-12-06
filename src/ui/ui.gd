@@ -79,6 +79,10 @@ static func row(text: String, field: Control, label_width := 118.0) -> HBoxConta
 	l.mouse_filter = Control.MOUSE_FILTER_PASS
 	r.add_child(l)
 	field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# Reiner Text bricht um, statt das Panel breiter zu drücken oder abgeschnitten zu werden.
+	if field is Label and field.autowrap_mode == TextServer.AUTOWRAP_OFF and not field.clip_text:
+		field.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		field.custom_minimum_size.x = 60
 	r.add_child(field)
 	return r
 
@@ -87,6 +91,14 @@ static func vbox(separation := 6) -> VBoxContainer:
 	var b := VBoxContainer.new()
 	b.add_theme_constant_override("separation", separation)
 	return b
+
+
+## Reihe, die in die nächste Zeile umbricht, wenn das Panel zu schmal wird.
+static func flow(separation := 4) -> HFlowContainer:
+	var f := HFlowContainer.new()
+	f.add_theme_constant_override("h_separation", separation)
+	f.add_theme_constant_override("v_separation", separation)
+	return f
 
 
 static func hbox(separation := 6) -> HBoxContainer:

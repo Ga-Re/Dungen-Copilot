@@ -1,6 +1,6 @@
 class_name DockPanel
 extends VBoxContainer
-## Ein Panel im Dock: Kopf mit Titel, Einklappen und Lösen, darunter der Inhalt.
+## Ein Panel im Dock: eine Karte mit Kopf (Symbol, Titel, Menü) und dem Inhalt darunter.
 
 var id := ""
 var title := ""
@@ -11,12 +11,18 @@ var collapsed := false
 var shown := true
 ## Das eigene Fenster, solange das Panel gelöst ist.
 var window: Window
-var strip_button: Button
 
-var _body: Control
-var _head: Control
-var _collapse_button: Button
-var _detach_button: Button
+const RADIUS := 6
+## So schmal wird ein eingeklapptes Panel in der unteren Zone (dort liegen Panels nebeneinander).
+const FOLDED_WIDTH := 150.0
+
+var _body: PanelContainer
+var _head: PanelContainer
+var _label: Label
+var _chevron: TextureRect
+var _menu_button: Button
+var _close_button: Button
+var _menu: PopupMenu
 var _press := Vector2.INF
 var _dragging := false
 ## Abstand der Maus zur Fensterecke, während ein eigenes Fenster am Kopf gezogen wird.
@@ -32,39 +38,42 @@ func setup(p_dock: DockArea, p_spec: Dictionary) -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_stretch_ratio = spec.get("stretch", 1.0)
 
-	var head := PanelContainer.new()
-	var head_style := Look.box(Look.c("shell"), Color.TRANSPARENT, 0)
-	head_style.content_margin_left = 8
-	head_style.content_margin_right = 2
-	head.add_theme_stylebox_override("panel", head_style)
-	add_child(head)
-	_head = head
+	# Der ganze Kopf ist die Schaltfläche: Klick klappt ein und aus, Ziehen verschiebt,
+	# Rechtsklick oder der Knopf rechts öffnet das Menü. Mit Tab erreichbar.
+	_head = PanelContainer.new()
+	_head.mouse_filter = Control.MOUSE_FILTER_STOP
+	_head.focus_mode = Control.FOCUS_ALL
+	_head.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_head.tooltip_text = "Klick: ein- oder ausklappen  ·  Ziehen: verschieben  ·  Rechtsklick: Menü"
+	_head.gui_input.connect(_on_head_input)
+	_head.focus_entered.connect(_restyle)
+	_head.focus_exited.connect(_restyle)
+	add_child(_head)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 0)
-	head.add_child(row)
-	var label := Ui.label(title, "Head")
-	label.uppercase = true
-	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	label.clip_text = true
-	label.mouse_filter = Control.MOUSE_FILTER_STOP
-	label.mouse_default_cursor_shape = Control.CURSOR_MOVE
-	label.tooltip_text = "Ziehen: Panel an eine andere Stelle, in eine andere Zone oder als neue Spalte neben eine vorhandene legen. Außerhalb loslassen: eigenes Fenster. Doppelklick: ein-/ausklappen."
-	label.gui_input.connect(_on_head_input)
-	row.add_child(label)
-	_detach_button = Ui.icon_button("detach", "In eigenes Fenster lösen", func() -> void:
-		if window:
-			dock_back()
-		else:
-			detach())
-	row.add_child(_detach_button)
-	_collapse_button = Ui.icon_button("chevron_up", "Ein- oder ausklappen", func() -> void:
-		set_collapsed(not collapsed))
-	row.add_child(_collapse_button)
-	for b: Button in [_detach_button, _collapse_button]:
-		b.add_theme_constant_override("icon_max_width", 14)
+	row.add_theme_constant_override("separation", 6)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_head.add_child(row)
+	_chevron = Icons.rect("chevron_down", 14, "fg_dim")
+	_chevron.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(_chevron)
+	var icon := Icons.rect(spec.get("icon", "panels"), 16, "accent")
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(icon)
+	_label = Ui.label(title, "PanelTitle")
+	_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_label.clip_text = true
+	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(_label)
+	_menu_button = Ui.icon_button("more", "Panel-Menü: lösen, verschieben, ausblenden", _open_menu)
+	row.add_child(_menu_button)
+	_close_button = Ui.icon_button("close", "Schließen und wieder andocken", dock_back)
+	_close_button.visible = false
+	row.add_child(_close_button)
+	for b: Button in [_menu_button, _close_button]:
+		b.add_theme_constant_override("icon_max_width", 16)
+		b.mouse_default_cursor_shape = Control.CURSOR_ARROW
 
 	_body = PanelContainer.new()
-	_body.add_theme_stylebox_override("panel", Look.box(Look.c("panel"), Color.TRANSPARENT, 0))
 	_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_body.clip_contents = true
@@ -74,12 +83,91 @@ func setup(p_dock: DockArea, p_spec: Dictionary) -> void:
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	# Der Inhalt darf breiter sein als das Panel: Dann rollt er quer, statt die Zone aufzudrücken.
 	var holder := ScrollContainer.new()
-	holder.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	holder.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	holder.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_body.add_child(holder)
 	holder.add_child(content)
+	_restyle()
+
+
+## Kopf und Fläche als eine Karte mit runden Ecken; eingeklappt ist der Kopf die ganze Karte.
+func _restyle() -> void:
+	var floating := window != null
+	var radius := 9 if floating else RADIUS
+	var open := not collapsed or floating
+	var head := Look.box(Look.c("shell"), Color.TRANSPARENT, 0)
+	head.corner_radius_top_left = radius
+	head.corner_radius_top_right = radius
+	if not open:
+		head.corner_radius_bottom_left = radius
+		head.corner_radius_bottom_right = radius
+	head.content_margin_left = 12 if floating else 8
+	head.content_margin_right = 6 if floating else 2
+	head.content_margin_top = 6 if floating else 2
+	head.content_margin_bottom = 6 if floating else 2
+	if _head.has_focus():
+		head.border_color = Look.c("sel")
+		head.set_border_width_all(2)
+	_head.add_theme_stylebox_override("panel", head)
+	var body := Look.box(Look.c("panel"), Color.TRANSPARENT, 0)
+	body.corner_radius_bottom_left = radius
+	body.corner_radius_bottom_right = radius
+	_body.add_theme_stylebox_override("panel", body)
+	_chevron.texture = Icons.get_icon("chevron_down" if open else "chevron_right")
+	_chevron.visible = not floating
+	_label.add_theme_color_override("font_color", Look.c("fg" if open else "fg_dim"))
+	_menu_button.visible = not floating
+	_close_button.visible = floating
+
+
+# --- Menü am Kopf: alles, was sonst nur mit Ziehen ginge ---------------------------------------
+
+func _open_menu() -> void:
+	if _menu == null:
+		_menu = PopupMenu.new()
+		_menu.theme = Look.theme
+		_menu.id_pressed.connect(_on_menu)
+		add_child(_menu)
+	_menu.clear()
+	if window:
+		_menu.add_icon_item(Icons.get_icon("dock"), "Wieder andocken", 1)
+	else:
+		_menu.add_icon_item(Icons.get_icon("chevron_down" if collapsed else "chevron_up"),
+				"Ausklappen" if collapsed else "Einklappen", 0)
+		_menu.add_icon_item(Icons.get_icon("detach"), "In eigenes Fenster lösen", 1)
+	_menu.add_separator("Verschieben")
+	var names := {"left": "Nach links", "right": "Nach rechts", "bottom": "Nach unten"}
+	var icons := {"left": "side_left", "right": "side_right", "bottom": "side_bottom"}
+	for i in DockArea.ZONES.size():
+		var zone_name: String = DockArea.ZONES[i]
+		_menu.add_icon_item(Icons.get_icon(icons[zone_name]), names[zone_name], 10 + i)
+		if window == null and zone.zone_name == zone_name:
+			_menu.set_item_disabled(_menu.item_count - 1, true)
+	_menu.add_separator()
+	_menu.add_icon_item(Icons.get_icon("eye_off"), "Ausblenden (zurück über „Panels“)", 2)
+	for i in _menu.item_count:
+		_menu.set_item_icon_max_width(i, 16)
+		_menu.set_item_icon_modulate(i, Look.c("fg_dim"))
+	_menu.popup(Rect2i(DisplayServer.mouse_get_position(), Vector2i.ZERO))
+
+
+func _on_menu(item: int) -> void:
+	match item:
+		0:
+			set_collapsed(not collapsed)
+		1:
+			if window:
+				dock_back()
+			else:
+				detach()
+		2:
+			set_shown(false)
+		_:
+			dock_back()
+			dock.move_panel(self, DockArea.ZONES[item - 10], 0, -1)
+			set_collapsed(false)
 
 
 ## Kopf ziehen = Panel verschieben. Wer den Druck bekam, erhält auch Bewegung und Loslassen.
@@ -91,20 +179,23 @@ func _pointer(event: InputEventMouse) -> Vector2:
 
 
 func _on_head_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
+		_open_menu()
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
-			if event.double_click and window == null:
-				set_collapsed(not collapsed)
-				_press = Vector2.INF
-			else:
-				_press = _pointer(event)
-				if window:
-					_grab = DisplayServer.mouse_get_position() - window.position
+			_press = _pointer(event)
+			if window:
+				_grab = DisplayServer.mouse_get_position() - window.position
 		else:
 			if _dragging:
 				_dragging = false
 				dock.drag_end(self, _pointer(event))
+			elif _press != Vector2.INF and window == null:
+				# Losgelassen, ohne zu ziehen: ein einfacher Klick.
+				set_collapsed(not collapsed)
 			_press = Vector2.INF
+			# Der Fokusrahmen gehört zur Tastatur; nach einem Mausklick stört er nur.
+			_head.release_focus()
 	elif event is InputEventMouseMotion and _press != Vector2.INF:
 		if not _dragging and _pointer(event).distance_to(_press) > (2.0 if window else 8.0):
 			_dragging = true
@@ -116,13 +207,23 @@ func _on_head_input(event: InputEvent) -> void:
 		_dragging = false
 		_press = Vector2.INF
 		dock.drag_cancel()
+	elif event.is_action_pressed("ui_accept") and window == null:
+		set_collapsed(not collapsed)
+		_head.accept_event()
+	elif event.is_action_pressed("ui_menu"):
+		_open_menu()
+		_head.accept_event()
 
 
 func set_collapsed(on: bool, save := true) -> void:
 	collapsed = on
 	_body.visible = not on or window != null
 	size_flags_vertical = Control.SIZE_FILL if on else Control.SIZE_EXPAND_FILL
-	_collapse_button.icon = Icons.get_icon("chevron_down" if on else "chevron_up")
+	# Unten liegen Panels nebeneinander: Eingeklappt bleibt nur ein schmaler Kopf stehen.
+	var sideways: bool = on and zone != null and not zone.vertical
+	size_flags_horizontal = Control.SIZE_FILL if sideways else Control.SIZE_EXPAND_FILL
+	custom_minimum_size.x = FOLDED_WIDTH if sideways else 0.0
+	_restyle()
 	if save:
 		dock.save_state()
 
@@ -152,6 +253,7 @@ func detach(at := Vector2i(-1, -1)) -> void:
 	window.transparent_bg = true
 	window.transient = true
 	window.min_size = Vector2i(220, 140)
+	window.content_scale_factor = get_window().content_scale_factor
 	window.size = Vector2i(maxi(360, int(size.x)), maxi(320, int(size.y)))
 	window.position = Vector2i(get_screen_position()) + get_window().position + Vector2i(40, 40)
 	if at.x >= 0:
@@ -170,7 +272,7 @@ func detach(at := Vector2i(-1, -1)) -> void:
 	_head.reparent(box, false)
 	_body.reparent(box, false)
 	_body.visible = true
-	_set_floating_look(true)
+	_restyle()
 	var grip := _Grip.new()
 	grip.window = window
 	window.add_child(grip)
@@ -179,38 +281,16 @@ func detach(at := Vector2i(-1, -1)) -> void:
 	window.show()
 
 
-## Im eigenen Fenster: größerer Kopf mit runden Ecken und ein Schließen-Kreuz statt der Dock-Knöpfe.
-func _set_floating_look(on: bool) -> void:
-	var style := Look.box(Look.c("shell"), Color.TRANSPARENT, 0)
-	style.content_margin_left = 12 if on else 8
-	style.content_margin_right = 6 if on else 2
-	if on:
-		style.content_margin_top = 6
-		style.content_margin_bottom = 6
-		style.corner_radius_top_left = 9
-		style.corner_radius_top_right = 9
-		var body := Look.box(Look.c("panel"), Color.TRANSPARENT, 0)
-		body.corner_radius_bottom_left = 9
-		body.corner_radius_bottom_right = 9
-		_body.add_theme_stylebox_override("panel", body)
-	else:
-		_body.add_theme_stylebox_override("panel", Look.box(Look.c("panel"), Color.TRANSPARENT, 0))
-	_head.add_theme_stylebox_override("panel", style)
-	_collapse_button.visible = not on
-	_detach_button.icon = Icons.get_icon("close" if on else "detach")
-	_detach_button.tooltip_text = "Schließen und wieder andocken" if on else "In eigenes Fenster lösen"
-
-
 func dock_back() -> void:
 	if window == null:
 		return
 	_head.reparent(self, false)
 	_body.reparent(self, false)
-	_set_floating_look(false)
 	_dragging = false
 	_press = Vector2.INF
 	window.queue_free()
 	window = null
+	_head.release_focus()
 	visible = shown
 	set_collapsed(collapsed, false)
 	zone.refresh()
