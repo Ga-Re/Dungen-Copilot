@@ -78,6 +78,7 @@ func _ready() -> void:
 	_save_timer.timeout.connect(flush)
 	add_child(_save_timer)
 	set_process(false)
+	get_tree().node_added.connect(_on_node_added)
 
 	assets = _open_store("assets", true)
 	creatures = _open_store("creatures")
@@ -505,6 +506,45 @@ func set_active(campaign: CampaignData, session: SessionData) -> void:
 	_dirty_settings = true
 	_save_timer.start()
 	active_session_changed.emit()
+
+
+# --- Skalierung der Oberfläche -------------------------------------------------------------------
+
+const UI_SCALES := [0.75, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0]
+
+## Faktor, mit dem die Oberfläche gezeichnet wird: die Skalierung des Bildschirms (2 auf einem
+## Retina-Display) mal der Wahl in den Einstellungen.
+func ui_scale() -> float:
+	var screen := maxf(1.0, DisplayServer.screen_get_scale(get_window().current_screen))
+	return screen * clampf(float(get_setting("ui_scale", 1.0)), 0.5, 3.0)
+
+
+## Wendet die Skalierung auf alle offenen Fenster an (nach einer Änderung in den Einstellungen).
+func apply_ui_scale() -> void:
+	var factor := ui_scale()
+	var todo: Array[Node] = [get_tree().root]
+	while not todo.is_empty():
+		var node: Node = todo.pop_back()
+		if node is Window and not node is PlayerWindow:
+			(node as Window).content_scale_factor = factor
+		todo.append_array(node.get_children())
+
+
+## Jedes neue Fenster (Dialoge, Menüs, Tooltips, gelöste Panels) übernimmt die Skalierung. Eine
+## Größe, die vor dem Einhängen gesetzt wurde, wächst mit (die Mindestgröße skaliert Godot selbst).
+## Der TV bleibt unskaliert.
+func _on_node_added(node: Node) -> void:
+	var window := node as Window
+	if window == null or window is PlayerWindow or window == get_tree().root:
+		return
+	var factor := ui_scale()
+	if window.has_meta("ui_scaled") or is_equal_approx(factor, 1.0):
+		window.content_scale_factor = factor
+		return
+	window.set_meta("ui_scaled", true)
+	window.content_scale_factor = factor
+	if not window.wrap_controls and not window is Popup:
+		window.size = Vector2i(Vector2(window.size) * factor)
 
 
 ## Geräte- und App-Einstellungen (z. B. die TV-Kalibrierung), gespeichert in settings.json.

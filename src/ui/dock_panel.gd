@@ -1,6 +1,7 @@
 class_name DockPanel
 extends VBoxContainer
-## Ein Panel im Dock: Kopf mit Titel, Einklappen und Lösen, darunter der Inhalt.
+## Ein Panel im Dock: Kopf mit Titel und Einklappen, darunter der Inhalt.
+## Gelöst wird ein Panel, indem man es am Kopf aus den Zonen herauszieht.
 
 var id := ""
 var title := ""
@@ -16,7 +17,9 @@ var strip_button: Button
 var _body: Control
 var _head: Control
 var _collapse_button: Button
-var _detach_button: Button
+var _close_button: Button
+## True, solange das Panel aus einer eingeklappten Leiste ausgefahren ist (siehe DockArea).
+var flying := false
 var _press := Vector2.INF
 var _dragging := false
 ## Abstand der Maus zur Fensterecke, während ein eigenes Fenster am Kopf gezogen wird.
@@ -51,16 +54,13 @@ func setup(p_dock: DockArea, p_spec: Dictionary) -> void:
 	label.tooltip_text = "Ziehen: Panel an eine andere Stelle, in eine andere Zone oder als neue Spalte neben eine vorhandene legen. Außerhalb loslassen: eigenes Fenster. Doppelklick: ein-/ausklappen."
 	label.gui_input.connect(_on_head_input)
 	row.add_child(label)
-	_detach_button = Ui.icon_button("detach", "In eigenes Fenster lösen", func() -> void:
-		if window:
-			dock_back()
-		else:
-			detach())
-	row.add_child(_detach_button)
+	_close_button = Ui.icon_button("close", "Schließen und wieder andocken", dock_back)
+	_close_button.visible = false
+	row.add_child(_close_button)
 	_collapse_button = Ui.icon_button("chevron_up", "Ein- oder ausklappen", func() -> void:
 		set_collapsed(not collapsed))
 	row.add_child(_collapse_button)
-	for b: Button in [_detach_button, _collapse_button]:
+	for b: Button in [_close_button, _collapse_button]:
 		b.add_theme_constant_override("icon_max_width", 14)
 
 	_body = PanelContainer.new()
@@ -87,7 +87,8 @@ func setup(p_dock: DockArea, p_spec: Dictionary) -> void:
 func _pointer(event: InputEventMouse) -> Vector2:
 	if window == null:
 		return event.global_position
-	return Vector2(DisplayServer.mouse_get_position() - dock.get_window().position)
+	var main := dock.get_window()
+	return Vector2(DisplayServer.mouse_get_position() - main.position) / main.content_scale_factor
 
 
 func _on_head_input(event: InputEvent) -> void:
@@ -120,7 +121,7 @@ func _on_head_input(event: InputEvent) -> void:
 
 func set_collapsed(on: bool, save := true) -> void:
 	collapsed = on
-	_body.visible = not on or window != null
+	_body.visible = not on or window != null or flying
 	size_flags_vertical = Control.SIZE_FILL if on else Control.SIZE_EXPAND_FILL
 	_collapse_button.icon = Icons.get_icon("chevron_down" if on else "chevron_up")
 	if save:
@@ -142,6 +143,7 @@ func set_shown(on: bool, save := true) -> void:
 func detach(at := Vector2i(-1, -1)) -> void:
 	if window:
 		return
+	fly_in()
 	window = Window.new()
 	window.title = title
 	window.theme = Look.theme
@@ -153,7 +155,7 @@ func detach(at := Vector2i(-1, -1)) -> void:
 	window.transient = true
 	window.min_size = Vector2i(220, 140)
 	window.size = Vector2i(maxi(360, int(size.x)), maxi(320, int(size.y)))
-	window.position = Vector2i(get_screen_position()) + get_window().position + Vector2i(40, 40)
+	window.position = Vector2i(get_screen_position()) + Vector2i(40, 40)
 	if at.x >= 0:
 		window.position = at
 	window.close_requested.connect(dock_back)
@@ -197,8 +199,28 @@ func _set_floating_look(on: bool) -> void:
 		_body.add_theme_stylebox_override("panel", Look.box(Look.c("panel"), Color.TRANSPARENT, 0))
 	_head.add_theme_stylebox_override("panel", style)
 	_collapse_button.visible = not on
-	_detach_button.icon = Icons.get_icon("close" if on else "detach")
-	_detach_button.tooltip_text = "Schließen und wieder andocken" if on else "In eigenes Fenster lösen"
+	_close_button.visible = on
+
+
+## Hängt Kopf und Inhalt vorübergehend in die ausgefahrene Fläche des Docks.
+func fly_out(holder: Control) -> void:
+	if window or flying:
+		return
+	flying = true
+	_head.reparent(holder, false)
+	_body.reparent(holder, false)
+	_body.visible = true
+	_collapse_button.visible = false
+
+
+func fly_in() -> void:
+	if not flying:
+		return
+	flying = false
+	_head.reparent(self, false)
+	_body.reparent(self, false)
+	_collapse_button.visible = true
+	set_collapsed(collapsed, false)
 
 
 func dock_back() -> void:

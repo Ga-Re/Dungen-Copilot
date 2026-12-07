@@ -232,7 +232,7 @@ func add_creature_token(creature: Dictionary, world_pos: Vector2) -> Token:
 	token.initiative_bonus = Rules.modifier(int(creature.get("dex", 10)))
 	token.darkvision_cells = float(creature.get("darkvision", 0))
 	token.image = creature.get("image", "")
-	token.position = snap(world_pos)
+	token.position = snap(world_pos, token.size_cells)
 	return add_token(token)
 
 
@@ -399,8 +399,11 @@ func cell_center(cell: Vector2i) -> Vector2:
 	return (Vector2(cell) + Vector2(0.5, 0.5)) * cell_px + _grid_offset
 
 
-## Rastet auf die Mitte des Feldes ein (für Figuren).
-func snap(world_pos: Vector2) -> Vector2:
+## Rastet eine Figur ein. Figuren mit ungerader Feldzahl (1, 3) sitzen mittig auf einem Feld,
+## solche mit gerader (2 × 2, 4 × 4) mittig auf einer Kreuzung – so belegen sie ganze Felder.
+func snap(world_pos: Vector2, size_cells := 1.0) -> Vector2:
+	if maxi(1, roundi(size_cells)) % 2 == 0:
+		return ((world_pos - _grid_offset) / cell_px).round() * cell_px + _grid_offset
 	return cell_center(Vector2i(((world_pos - _grid_offset) / cell_px).floor()))
 
 

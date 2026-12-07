@@ -65,6 +65,7 @@ func ribbon_tabs() -> Array:
 			]},
 			{"label": "Ansicht", "buttons": [
 				{"id": "fit", "icon": "fit", "label": "Einpassen"},
+				{"id": "fx", "icon": "sparkles", "label": "Effekte", "toggle": true, "tip": "Licht leuchten lassen und Klänge abspielen, so wie das Asset später in der Szene wirkt"},
 			]},
 			asset_group,
 		]},
@@ -128,6 +129,7 @@ func ws_ready() -> void:
 			_import(files))
 	_refresh()
 	_select("")
+	ribbon.set_pressed("fx", true)
 
 
 func on_tab(index: int) -> void:
@@ -185,6 +187,8 @@ func on_tool(id: String, _pressed: bool) -> void:
 			remove_part(_selected_part)
 		"fit":
 			_editor.fit_asset()
+		"fx":
+			_editor.set_effects(_pressed)
 
 
 func _asset() -> Dictionary:
@@ -575,6 +579,14 @@ class _EditorCanvas extends PanZoomView:
 	var _overlay: Control
 	var _drag := -1
 	var _drag_offset := Vector2.ZERO
+	## Vorschau der Effekte: leuchtende Lichtquellen und laufende Klänge.
+	var _effects := true
+	var _glow_root: Node2D
+	var _glows: Array = []  # [Sprite2D, Flackern 0..1, Phase]
+	var _players: Dictionary = {}  # Asset-ID des Klangs -> AudioStreamPlayer
+	var _time := 0.0
+
+	static var _glow_texture: Texture2D
 
 	func _init() -> void:
 		super()
@@ -582,6 +594,78 @@ class _EditorCanvas extends PanZoomView:
 		viewport.add_child(_world_root)
 		var grid := _Grid.new()
 		_world_root.add_child(grid)
+		_glow_root = Node2D.new()
+		_glow_root.z_index = 10
+		_world_root.add_child(_glow_root)
+		visibility_changed.connect(_refresh_effects)
+
+	func set_effects(on: bool) -> void:
+		_effects = on
+		_refresh_effects()
+
+	## Baut Lichtschein und Klang der aktuellen Quellen neu auf. Klänge, die schon laufen, laufen weiter.
+	func _refresh_effects() -> void:
+		for entry: Array in _glows:
+			entry[0].queue_free()
+		_glows.clear()
+		var active := _effects and is_visible_in_tree() and _visual != null
+		var wanted := {}
+		if active:
+			if _glow_texture == null:
+				var gradient := Gradient.new()
+				gradient.offsets = PackedFloat32Array([0.0, 0.35, 0.75, 1.0])
+				gradient.colors = PackedColorArray([Color(1, 1, 1, 0.75), Color(1, 1, 1, 0.38), Color(1, 1, 1, 0.08), Color(1, 1, 1, 0)])
+				var texture := GradientTexture2D.new()
+				texture.gradient = gradient
+				texture.fill = GradientTexture2D.FILL_RADIAL
+				texture.fill_from = Vector2(0.5, 0.5)
+				texture.fill_to = Vector2(1.0, 0.5)
+				texture.width = 256
+				texture.height = 256
+				_glow_texture = texture
+			var additive := CanvasItemMaterial.new()
+			additive.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+			for light: Dictionary in _visual.lights:
+				var glow := Sprite2D.new()
+				glow.texture = _glow_texture
+				glow.material = additive
+				glow.position = light["offset"]
+				glow.scale = Vector2.ONE * float(light["radius_cells"]) * CELL * 2.0 / 256.0
+				glow.modulate = light["color"]
+				_glow_root.add_child(glow)
+				_glows.append([glow, float(light["flicker"]), _glows.size() * 1.7])
+			for sound: Dictionary in _visual.sounds:
+				wanted[String(sound["asset"].get("id", ""))] = sound
+		for key: String in _players.keys():
+			if not wanted.has(key):
+				_players[key].queue_free()
+				_players.erase(key)
+		var master := float(Library.get_setting("sound_volume", 1.0))
+		for key: String in wanted:
+			var sound: Dictionary = wanted[key]
+			var player: AudioStreamPlayer = _players.get(key)
+			if player == null:
+				var stream := Library.load_audio(sound["asset"])
+				if stream == null:
+					continue
+				if sound.get("loop", true):
+					stream.set("loop", true)
+					if stream is AudioStreamWAV:
+						stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+				player = AudioStreamPlayer.new()
+				player.stream = stream
+				add_child(player)
+				_players[key] = player
+				player.play()
+			player.volume_db = linear_to_db(maxf(0.001, float(sound["volume"]) * master))
+
+	func _process(delta: float) -> void:
+		_time += delta
+		for entry: Array in _glows:
+			var flicker: float = entry[1]
+			var t: float = _time * 9.0 + entry[2]
+			var wobble := (sin(t) * 0.5 + sin(t * 2.3 + 1.1) * 0.3 + sin(t * 5.1) * 0.2) * 0.5 + 0.5
+			(entry[0] as Sprite2D).self_modulate.a = 1.0 - flicker * 0.45 * wobble
 		_overlay = _Overlay.new()
 		_overlay.set("canvas", self)
 		_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -600,6 +684,7 @@ class _EditorCanvas extends PanZoomView:
 			_visual = AssetVisual.new()
 			_visual.build(asset, CELL)
 			_world_root.add_child(_visual)
+		_refresh_effects()
 		_overlay.queue_redraw()
 
 	func fit_asset() -> void:
@@ -608,6 +693,8 @@ class _EditorCanvas extends PanZoomView:
 			extent = (_visual.size_px * 1.6).max(Vector2(4, 3) * CELL)
 			for light: Dictionary in _visual.lights:
 				extent = extent.max(Vector2.ONE * float(light["radius_cells"]) * CELL * 2.2)
+			for sound: Dictionary in _visual.sounds:
+				extent = extent.max(Vector2.ONE * float(sound["radius_cells"]) * CELL * 2.2)
 		fit(extent)
 		camera.position = Vector2.ZERO
 
@@ -668,10 +755,25 @@ class _EditorCanvas extends PanZoomView:
 			for light: Dictionary in _visual.lights:
 				var center := world_to_screen(light["offset"])
 				canvas.draw_arc(center, float(light["radius_cells"]) * CELL * camera.zoom.x, 0.0, TAU, 96, Color(light["color"], 0.8), 1.5, true)
-				canvas.draw_circle(center, 4.0, light["color"])
+				_draw_badge(canvas, center, "bulb", light["color"])
 			for sound: Dictionary in _visual.sounds:
-				if float(sound["radius_cells"]) > 0.0:
-					canvas.draw_arc(world_to_screen(sound["offset"]), float(sound["radius_cells"]) * CELL * camera.zoom.x, 0.0, TAU, 96, Look.c("arcane", 0.7), 1.5, true)
+				var center := world_to_screen(sound["offset"])
+				var reach := float(sound["radius_cells"]) * CELL * camera.zoom.x
+				var color := Look.c("arcane")
+				if reach > 0.0:
+					canvas.draw_arc(center, reach, 0.0, TAU, 96, Color(color, 0.7), 1.5, true)
+				# Laufender Klang: Wellen, die von der Quelle nach außen ziehen.
+				if _effects and _players.has(String(sound["asset"].get("id", ""))):
+					var span := reach if reach > 0.0 else 90.0
+					for i in 3:
+						var phase := fmod(_time * 0.45 + i / 3.0, 1.0)
+						canvas.draw_arc(center, 14.0 + (span - 14.0) * phase, 0.0, TAU, 64, Color(color, 0.5 * (1.0 - phase)), 2.0, true)
+				# Sitzen Licht und Klang an derselben Stelle, rückt das Klangzeichen daneben.
+				var shift := Vector2.ZERO
+				for light: Dictionary in _visual.lights:
+					if (light["offset"] as Vector2).distance_to(sound["offset"]) < 1.0:
+						shift = Vector2(28, 0)
+				_draw_badge(canvas, center + shift, "speaker", color)
 		var parts: Array = _asset.get("parts", [])
 		var selected: int = workspace.call("selected_part")
 		if selected >= 0 and selected < parts.size():
@@ -686,6 +788,12 @@ class _EditorCanvas extends PanZoomView:
 			for corner: Vector2 in [Vector2(-half.x, -half.y), Vector2(half.x, -half.y), Vector2(half.x, half.y), Vector2(-half.x, half.y), Vector2(-half.x, -half.y)]:
 				corners.append(world_to_screen(xf * corner))
 			canvas.draw_polyline(corners, Look.c("sel"), 2.0, true)
+
+	## Kleines rundes Zeichen an der Stelle einer Licht- oder Klangquelle.
+	func _draw_badge(canvas: Control, center: Vector2, icon: String, color: Color) -> void:
+		canvas.draw_circle(center, 12.0, Color(0, 0, 0, 0.6))
+		canvas.draw_arc(center, 12.0, 0.0, TAU, 32, color, 1.5, true)
+		canvas.draw_texture_rect(Icons.get_icon(icon), Rect2(center - Vector2(8, 8), Vector2(16, 16)), false, color)
 
 	class _Overlay extends Control:
 		var canvas: PanZoomView

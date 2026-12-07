@@ -1,7 +1,8 @@
 extends Workspace
-## Arbeitsbereich „Karten": die globale Kartenbibliothek als Katalog.
-## Mitte: Suchfeld und Karten als Kacheln. Links der Browser nach Art, rechts Vorschau und
-## Einstellungen der gewählten Karte (Name, Raster ausrichten).
+## Arbeitsbereich „Karten": die globale Kartenbibliothek als Katalog und der Karteneditor.
+## Reiter „Bibliothek": Suchfeld und Karten als Kacheln. Links der Browser nach Art, rechts Vorschau
+## und Einstellungen der gewählten Karte. Reiter „Editor" (auch per Doppelklick auf eine Karte):
+## die Karte groß auf der Arbeitsfläche, um ihr Raster auszurichten und ihre Angaben zu pflegen.
 
 const KINDS := [
 	["", "Alle Karten", "map"],
@@ -17,6 +18,10 @@ var _details: Control
 var _no_selection: Label
 var _preview: PanZoomView
 var _backdrop: MapBackdrop
+## Karteneditor: die gewählte Karte groß auf der Arbeitsfläche.
+var _editor: PanZoomView
+var _editor_backdrop: MapBackdrop
+var _editor_hint: Label
 var _name_edit: LineEdit
 var _filters: FilterBar
 var _type_option: OptionButton
@@ -53,15 +58,22 @@ func ws_icon() -> String:
 
 
 func ribbon_tabs() -> Array:
+	var map_group := {"label": "Karte", "buttons": [
+		{"id": "scene", "icon": "scene", "label": "Als Szene", "tip": "Aus der gewählten Karte eine Szene in der aktiven Session anlegen und öffnen"},
+		{"id": "delete", "icon": "trash", "label": "Löschen", "tip": "Die gewählte Karte in den Papierkorb verschieben"},
+	]}
 	return [{"label": "Bibliothek", "groups": [
 		{"label": "Neu", "buttons": [
 			{"id": "import", "icon": "import", "label": "Importieren", "tip": "Bilder (PNG, JPG, WebP) oder Videos (MP4, WebM) als Karten importieren. Dateien lassen sich auch ins Fenster ziehen."},
 			{"id": "blank", "icon": "grid", "label": "Leere Karte", "tip": "Eine leere Karte anlegen, auf der du eine Szene aus Assets von Grund auf baust"},
 		]},
-		{"label": "Karte", "buttons": [
-			{"id": "scene", "icon": "scene", "label": "Als Szene", "tip": "Aus der gewählten Karte eine Szene in der aktiven Session anlegen und öffnen"},
-			{"id": "delete", "icon": "trash", "label": "Löschen", "tip": "Die gewählte Karte in den Papierkorb verschieben"},
+		map_group,
+	]}, {"label": "Editor", "groups": [
+		{"label": "Ansicht", "buttons": [
+			{"id": "fit", "icon": "fit", "label": "Einpassen", "tip": "Die ganze Karte zeigen"},
+			{"id": "grid", "icon": "grid", "label": "Raster", "toggle": true, "tip": "Das Raster über der Karte ein- oder ausblenden"},
 		]},
+		map_group,
 	]}]
 
 
@@ -75,7 +87,10 @@ func _ready() -> void:
 	_catalog.list.fixed_column_width = 216
 	_catalog.query_changed.connect(func(_text: String) -> void: _refresh_list())
 	_catalog.selected.connect(func(id: String) -> void: _select(Library.get_map(id)))
-	_catalog.activated.connect(func(_id: String) -> void: _create_scene())
+	_catalog.activated.connect(func(id: String) -> void:
+		_select(Library.get_map(id))
+		ribbon.show_tab(1)
+		on_tab(1))
 	_filters = FilterBar.new()
 	_filters.add_filter("type", "Typ")
 	_filters.add_filter("biome", "Biom")
@@ -83,6 +98,16 @@ func _ready() -> void:
 	_filters.changed.connect(_refresh_list)
 	_catalog.add_tool(_filters)
 	add_child(_catalog)
+
+	_editor = PanZoomView.new()
+	_editor.drag_pans = true
+	_editor.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_editor.visible = false
+	add_child(_editor)
+	_editor_hint = Ui.label("Keine Karte gewählt. Wähle im Reiter „Bibliothek“ eine aus.", "Dim")
+	_editor_hint.position = Vector2(16, 12)
+	_editor_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_editor.add_child(_editor_hint)
 
 	_file_dialog = FileDialog.new()
 	_file_dialog.access = FileDialog.ACCESS_FILESYSTEM
@@ -114,6 +139,36 @@ func ws_activated() -> void:
 	_update_info()
 
 
+func on_tab(index: int) -> void:
+	_catalog.visible = index == 0
+	_editor.visible = index == 1
+	# Im Editor liegt die Karte groß in der Mitte; die kleine Vorschau rechts wäre doppelt.
+	_preview.visible = index == 0
+	if index == 1:
+		ribbon.set_pressed("grid", true)
+		dock.reveal("properties")
+		_show_in_editor(true)
+	_update_info()
+
+
+## Baut die gewählte Karte im Editor auf. `refit` stellt die Ansicht auf die ganze Karte.
+func _show_in_editor(refit: bool) -> void:
+	if _editor_backdrop and _editor_backdrop.map != _selected:
+		_editor_backdrop.queue_free()
+		_editor_backdrop = null
+		refit = true
+	_editor_hint.visible = _selected == null
+	if _selected == null or not _editor.visible:
+		return
+	if _editor_backdrop == null:
+		_editor_backdrop = MapBackdrop.new()
+		_editor_backdrop.build(_selected)
+		_editor.viewport.add_child(_editor_backdrop)
+		ribbon.set_pressed("grid", true)
+	if refit:
+		_editor.fit(_selected.size)
+
+
 func status_items() -> Array[String]:
 	return ["%d Karten" % Library.maps.size()]
 
@@ -128,6 +183,12 @@ func on_tool(id: String, _pressed: bool) -> void:
 			_create_scene()
 		"delete":
 			_ask_delete()
+		"fit":
+			if _selected:
+				_editor.fit(_selected.size)
+		"grid":
+			if _editor_backdrop:
+				_editor_backdrop.grid_visible = _pressed
 
 
 # --- Liste ----------------------------------------------------------------------------------
@@ -195,8 +256,9 @@ func _select(map: MapEntry) -> void:
 	_details.visible = map != null
 	_no_selection.visible = map == null
 	if ribbon:
-		ribbon.set_disabled("scene", map == null)
-		ribbon.set_disabled("delete", map == null)
+		for tool: String in ["scene", "delete", "fit", "grid"]:
+			ribbon.set_disabled(tool, map == null)
+	_show_in_editor(false)
 	if _backdrop:
 		_backdrop.queue_free()
 		_backdrop = null
@@ -225,7 +287,9 @@ func _select(map: MapEntry) -> void:
 
 func _update_info() -> void:
 	if _backdrop:
-		_backdrop.active = is_visible_in_tree()
+		_backdrop.active = is_visible_in_tree() and _preview.visible
+	if _editor_backdrop:
+		_editor_backdrop.active = _editor.is_visible_in_tree()
 	if _selected == null or not is_visible_in_tree():
 		return
 	var map := _selected
@@ -319,6 +383,8 @@ func _on_offset_changed(_value: float) -> void:
 
 func _grid_edited() -> void:
 	_backdrop.apply_grid()
+	if _editor_backdrop:
+		_editor_backdrop.apply_grid()
 	Library.touch_map(_selected)
 	_update_info()
 

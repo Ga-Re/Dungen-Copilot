@@ -98,6 +98,10 @@ func _build_token(token: Token) -> void:
 
 	_box.add_child(Ui.row("Größe", _spin(d.size_cells, 0.5, 6, 0.5, " Felder", func(v: float) -> void:
 		d.size_cells = v
+		# Mit der Größe ändert sich, wo die Figur einrastet (Feldmitte oder Kreuzung).
+		if workspace.get("_view").snap_enabled:
+			token.position = scene.snap(token.position, v)
+			scene.notify_token_moved(token)
 		apply.call())))
 	var only_dm := Ui.check("Nur für den DM sichtbar", func(on: bool) -> void:
 		scene.checkpoint()

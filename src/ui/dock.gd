@@ -5,7 +5,8 @@ extends HBoxContainer
 ## Links und rechts reichen über die ganze Höhe; die untere Zone liegt zwischen ihnen unter der
 ## Arbeitsfläche. Die Seitenzonen bestehen aus beliebig vielen Spalten nebeneinander, jede Spalte
 ## stapelt Panels. Spalten und die untere Zone lassen sich an ihrem Rand in der Größe ziehen,
-## Zonen auf eine schmale Leiste einklappen.
+## Zonen auf eine schmale Leiste einklappen. Fährt die Maus dort über ein Symbol, fährt das Panel
+## vorübergehend aus; ein Klick klappt die Zone wieder auf.
 ## Panels lassen sich einklappen, über das Menü „Fenster" ausblenden und in ein eigenes Fenster
 ## lösen (das auch auf einen anderen Bildschirm darf). Am Kopf gezogen wandert ein Panel an eine
 ## andere Stelle, in eine andere Spalte oder Zone oder als neue Spalte neben eine vorhandene; das
@@ -35,6 +36,15 @@ var _center_column: VBoxContainer
 var _state: Dictionary = {}
 var _marker: _DropMarker
 var _target: Dictionary = {}
+## Ausgefahrenes Panel einer eingeklappten Leiste: Ausschnitt, darin die gleitende Fläche.
+var _fly_clip: Control
+var _fly_frame: PanelContainer
+var _fly_box: VBoxContainer
+var _fly_panel: DockPanel
+var _fly_away := 0.0
+var _fly_tween: Tween
+var _fly_hidden := Vector2.ZERO
+var _fly_edge: _FlyEdge
 
 
 func _init() -> void:
@@ -69,13 +79,30 @@ func _init() -> void:
 	_marker.z_index = 100
 	_marker.visible = false
 	add_child(_marker)
+	_fly_clip = Control.new()
+	_fly_clip.top_level = true
+	_fly_clip.clip_contents = true
+	_fly_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fly_clip.z_index = 50
+	_fly_clip.visible = false
+	add_child(_fly_clip)
+	_fly_frame = PanelContainer.new()
+	_fly_frame.add_theme_stylebox_override("panel", Look.box(Look.c("panel"), Look.c("line"), 0, 1, 1))
+	_fly_clip.add_child(_fly_frame)
+	_fly_box = VBoxContainer.new()
+	_fly_box.add_theme_constant_override("separation", 0)
+	_fly_frame.add_child(_fly_box)
+	_fly_edge = _FlyEdge.new()
+	_fly_edge.dock = self
+	_fly_clip.add_child(_fly_edge)
 
 
 ## Passt die Spalten ein: Reicht der Platz nicht für alle gewünschten Breiten, schrumpfen sie
 ## anteilig, damit die Arbeitsfläche sichtbar bleibt. Die gewünschten Breiten bleiben gemerkt.
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if not is_visible_in_tree():
 		return
+	_watch_flyout(delta)
 	var room := get_parent_area_size()
 	var wanted := 0.0
 	var fixed := MIN_CENTER.x
@@ -147,6 +174,7 @@ func reveal(panel_id: String) -> void:
 	var panel: DockPanel = panels.get(panel_id)
 	if panel == null:
 		return
+	close_flyout()
 	panel.set_shown(true)
 	panel.set_collapsed(false)
 	if panel.window:
@@ -175,6 +203,7 @@ func save_state() -> void:
 
 
 func reset_layout() -> void:
+	close_flyout()
 	var specs: Array = panels.values().map(func(p: DockPanel) -> Dictionary: return p.spec)
 	specs.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["_index"] < b["_index"])
 	# Erst alles in je eine frische Spalte, dann fallen die alten weg.
@@ -290,19 +319,139 @@ func drag_update(panel: DockPanel, at: Vector2) -> void:
 func drag_end(panel: DockPanel, at: Vector2) -> void:
 	_target = _find_target(at)
 	_marker.visible = false
+	close_flyout()
 	if not _target.is_empty():
 		panel.dock_back()
 		move_panel(panel, _target["zone"], _target["col"], _target["index"], _target["new_col"])
 	elif panel.window == null:
 		# Außerhalb der Zonen losgelassen: eigenes Fenster an dieser Stelle.
-		panel.detach(get_window().position + Vector2i(at) - Vector2i(60, 12))
+		panel.detach(get_window().position + Vector2i((at - Vector2(60, 12)) * get_window().content_scale_factor))
 
 
 func drag_cancel() -> void:
 	_marker.visible = false
 
 
+# --- Ausfahren aus der eingeklappten Leiste ------------------------------------------------------
+
+## Die Maus liegt auf dem Symbol eines Panels: Ist sein Inhalt gerade nicht zu sehen (Zone oder
+## Panel eingeklappt), fährt es neben der Leiste aus, bis die Maus es wieder verlässt.
+func hover_panel(panel: DockPanel) -> void:
+	if panel == _fly_panel:
+		_fly_away = 0.0
+		return
+	if _marker.visible or panel.window or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		return
+	var zone: _Zone = panel.zone
+	if zone.visible and panel.visible and not panel.collapsed:
+		close_flyout()
+		return
+	close_flyout()
+	_fly_panel = panel
+	_fly_away = 0.0
+	panel.fly_out(_fly_box)
+	_place_flyout()
+	_fly_frame.position = _fly_hidden
+	_fly_clip.visible = true
+	_fly_tween = create_tween()
+	_fly_tween.tween_property(_fly_frame, "position", Vector2.ZERO, 0.14).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+
+
+## Legt Lage und Größe des ausgefahrenen Panels fest: neben seiner Leiste, so groß wie seine
+## Spalte. Am Rand zur Arbeitsfläche liegt der Griff zum Ändern der Größe.
+func _place_flyout() -> void:
+	var panel := _fly_panel
+	var zone: _Zone = panel.zone
+	var area := get_global_rect()
+	var strip := zone.strip.get_global_rect()
+	var column: _Column = panel.get_parent()
+	var rect: Rect2
+	const GRIP := 6.0
+	match zone.zone_name:
+		"left":
+			var width := minf(column.extent, area.size.x - strip.size.x - 40.0)
+			rect = Rect2(strip.end.x, area.position.y, width, area.size.y)
+			_fly_hidden = Vector2(-width, 0)
+			_fly_edge.position = Vector2(width - GRIP, 0)
+			_fly_edge.size = Vector2(GRIP, rect.size.y)
+		"right":
+			var width := minf(column.extent, area.size.x - strip.size.x - 40.0)
+			rect = Rect2(strip.position.x - width, area.position.y, width, area.size.y)
+			_fly_hidden = Vector2(width, 0)
+			_fly_edge.position = Vector2.ZERO
+			_fly_edge.size = Vector2(GRIP, rect.size.y)
+		_:
+			var middle := _center_column.get_global_rect()
+			var width := minf(middle.size.x, 460.0)
+			var height := minf(column.extent, strip.position.y - area.position.y - 40.0)
+			var x := clampf(panel.strip_button.global_position.x - 8.0, middle.position.x, middle.end.x - width)
+			rect = Rect2(x, strip.position.y - height, width, height)
+			_fly_hidden = Vector2(0, height)
+			_fly_edge.position = Vector2.ZERO
+			_fly_edge.size = Vector2(rect.size.x, GRIP)
+	_fly_edge.vertical = zone.vertical
+	_fly_edge.mouse_default_cursor_shape = Control.CURSOR_HSIZE if zone.vertical else Control.CURSOR_VSIZE
+	_fly_edge.move_to_front()
+	_fly_clip.position = rect.position
+	_fly_clip.size = rect.size
+	_fly_frame.size = rect.size
+
+
+## Zieht am Rand des ausgefahrenen Panels: Seine Spalte (und damit das Panel im angedockten
+## Zustand) wird um `delta` größer oder kleiner.
+func resize_flyout(delta: float, finished: bool) -> void:
+	if _fly_panel == null:
+		return
+	if finished:
+		save_state()
+		return
+	var column: _Column = _fly_panel.get_parent()
+	if _fly_panel.zone.zone_name != "left":
+		delta = -delta
+	column.set_extent(column.extent + delta)
+	if _fly_tween:
+		_fly_tween.kill()
+		_fly_tween = null
+	_place_flyout()
+	_fly_frame.position = Vector2.ZERO
+
+
+## Holt das ausgefahrene Panel zurück; `slide` lässt es vorher hineingleiten.
+func close_flyout(slide := false) -> void:
+	if _fly_panel == null:
+		return
+	if _fly_tween:
+		_fly_tween.kill()
+		_fly_tween = null
+	if slide:
+		_fly_tween = create_tween()
+		_fly_tween.tween_property(_fly_frame, "position", _fly_hidden, 0.12).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+		_fly_tween.tween_callback(close_flyout)
+		return
+	_fly_panel.fly_in()
+	_fly_panel = null
+	_fly_clip.visible = false
+
+
+func _watch_flyout(delta: float) -> void:
+	if _fly_panel == null:
+		return
+	# Solange gezogen wird oder ein Auswahlmenü des Panels offen ist, bleibt es stehen.
+	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or not get_window().has_focus():
+		_fly_away = 0.0
+		return
+	var at := get_global_mouse_position()
+	var zone: _Zone = _fly_panel.zone
+	if _fly_clip.get_global_rect().grow(8.0).has_point(at) or zone.strip.get_global_rect().has_point(at):
+		_fly_away = 0.0
+		return
+	_fly_away += delta
+	if _fly_away > 0.3 and (_fly_tween == null or not _fly_tween.is_running()):
+		close_flyout(true)
+
+
 func _on_visibility_changed() -> void:
+	close_flyout()
 	for panel: DockPanel in panels.values():
 		if panel.window:
 			panel.window.visible = is_visible_in_tree() and panel.shown
@@ -403,6 +552,7 @@ class _Zone extends PanelContainer:
 		column(col).add_child(panel)
 		var shortcut := Ui.icon_button(panel.spec.get("icon", "panels"), panel.title, func() -> void:
 			dock.reveal(panel.id))
+		shortcut.mouse_entered.connect(dock.hover_panel.bind(panel))
 		_strip_box.add_child(shortcut)
 		panel.strip_button = shortcut
 
@@ -465,6 +615,24 @@ class _Splitter extends Control:
 			if column.zone.zone_name != "left":
 				delta = -delta
 			column.set_extent(column.extent + delta)
+
+
+## Rand eines ausgefahrenen Panels, an dem sich seine Größe ziehen lässt.
+class _FlyEdge extends Control:
+	var dock: DockArea
+	var vertical := true
+	var _dragging := false
+
+	func _draw() -> void:
+		draw_rect(Rect2(Vector2.ZERO, size), Look.c("line"))
+
+	func _gui_input(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+			_dragging = event.pressed
+			if not _dragging:
+				dock.resize_flyout(0.0, true)
+		elif event is InputEventMouseMotion and _dragging:
+			dock.resize_flyout(event.relative.x if vertical else event.relative.y, false)
 
 
 ## Zeigt beim Ziehen eines Panels, wo es landen würde.

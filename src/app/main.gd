@@ -15,8 +15,8 @@ const WORKSPACES := [
 	"res://src/creatures/creatures_workspace.gd",
 	"res://src/players/players_workspace.gd",
 	"res://src/compendium/compendium_workspace.gd",
-	"res://src/settings/settings_workspace.gd",
 ]
+const TV_PANEL_WIDTH := 420.0
 
 ## Protokoll der Meldungen (neueste zuletzt).
 var messages: Array[String] = []
@@ -34,7 +34,14 @@ var _save_label: Label
 var _undo_button: Button
 var _redo_button: Button
 var _window_menu: MenuButton
-var _tv_pill: Label
+var _tv_button: Button
+var _title_bar: Control
+## Ausfahrende Leiste unter der TV-Schaltfläche: ein Ausschnitt, in dem die Leiste herabgleitet.
+var _tv_clip: Control
+var _tv_sheet: PanelContainer
+var _tv_box: VBoxContainer
+var _tv_tween: Tween
+var _settings: SettingsWindow
 var _status_left: Label
 var _status_right: Label
 var _message_age := 0.0
@@ -42,6 +49,7 @@ var _message_age := 0.0
 
 func _ready() -> void:
 	theme = Look.use(Library.get_setting("skin", "dark"))
+	_fit_window()
 	_build_shell()
 	for path: String in WORKSPACES:
 		if not ResourceLoader.exists(path):
@@ -52,6 +60,9 @@ func _ready() -> void:
 		else:
 			instance.free()
 	_build_switch_popup()
+	_build_tv_sheet()
+	_settings = SettingsWindow.new(self)
+	add_child(_settings)
 	show_workspace(Library.get_setting("workspace", "play"))
 
 	var timer := Timer.new()
@@ -60,6 +71,29 @@ func _ready() -> void:
 	timer.timeout.connect(_refresh_bars)
 	add_child(timer)
 	_refresh_bars()
+
+
+## Skaliert die Oberfläche und gibt dem Fenster beim Start eine dazu passende Größe.
+func _fit_window() -> void:
+	var window := get_window()
+	var factor: float = Library.ui_scale()
+	window.content_scale_factor = factor
+	var usable := DisplayServer.screen_get_usable_rect(window.current_screen)
+	var room := usable.size - Vector2i(0, 64)
+	var wanted := Vector2i(Vector2(1600, 960) * factor)
+	window.min_size = Vector2i(Vector2(room.min(Vector2i(Vector2(900, 560) * factor))) / factor)
+	if window.mode == Window.MODE_WINDOWED and wanted != window.size:
+		window.size = Vector2i(mini(wanted.x, room.x), mini(wanted.y, room.y))
+		window.position = usable.position + Vector2i((usable.size.x - window.size.x) / 2, 48)
+
+
+## Nach einer Änderung der Skalierung in den Einstellungen.
+func apply_ui_scale() -> void:
+	Library.apply_ui_scale()
+	var factor: float = Library.ui_scale()
+	var room := DisplayServer.screen_get_usable_rect(get_window().current_screen).size - Vector2i(0, 64)
+	get_window().min_size = Vector2i(Vector2(room.min(Vector2i(Vector2(900, 560) * factor))) / factor)
+	_show_tv_sheet(false)
 
 
 # --- Arbeitsbereiche ----------------------------------------------------------------------------
@@ -158,8 +192,9 @@ func _refresh_bars() -> void:
 		var state: Array = play.tv_state()
 		tv = state[0]
 		tv_color = Look.c(state[1])
-	_tv_pill.text = "●  " + tv
-	_tv_pill.add_theme_color_override("font_color", tv_color)
+	_tv_button.text = "●  " + tv
+	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
+		_tv_button.add_theme_color_override(state, tv_color)
 
 	var items: Array[String] = [_current.ws_title()]
 	items.append_array(_current.status_items())
@@ -182,6 +217,7 @@ func _build_shell() -> void:
 
 	# Titelleiste: nur, was für das ganze Dokument gilt.
 	var title_bar := Ui.bar("shell", 10, 3)
+	_title_bar = title_bar
 	rows.add_child(title_bar)
 	var title_row := Ui.hbox(4)
 	title_bar.add_child(title_row)
@@ -205,10 +241,27 @@ func _build_shell() -> void:
 	title_row.add_child(_gap(4))
 	title_row.add_child(_save_label)
 	title_row.add_child(Ui.spacer())
-	_tv_pill = Ui.label("", "Hint")
-	_tv_pill.tooltip_text = "Zustand der Spieleranzeige"
-	_tv_pill.mouse_filter = Control.MOUSE_FILTER_PASS
-	title_row.add_child(_tv_pill)
+	_tv_button = Button.new()
+	_tv_button.toggle_mode = true
+	_tv_button.focus_mode = Control.FOCUS_NONE
+	_tv_button.tooltip_text = "Spieleranzeige: Bildschirm, Vollbild und Kalibrierung"
+	_tv_button.add_theme_font_size_override("font_size", Look.FONT_SMALL)
+	var pill := Look.box(Look.c("input"), Look.c("line"), 11, 1)
+	pill.content_margin_left = 10
+	pill.content_margin_right = 10
+	pill.content_margin_top = 2
+	pill.content_margin_bottom = 2
+	var pill_hover: StyleBoxFlat = pill.duplicate()
+	pill_hover.bg_color = Look.c("panel2")
+	var pill_on: StyleBoxFlat = pill.duplicate()
+	pill_on.bg_color = Look.c("sel_soft")
+	pill_on.border_color = Look.c("sel")
+	_tv_button.add_theme_stylebox_override("normal", pill)
+	_tv_button.add_theme_stylebox_override("hover", pill_hover)
+	for state in ["pressed", "hover_pressed"]:
+		_tv_button.add_theme_stylebox_override(state, pill_on)
+	_tv_button.toggled.connect(_show_tv_sheet)
+	title_row.add_child(_tv_button)
 	title_row.add_child(_gap(10))
 	_window_menu = MenuButton.new()
 	_window_menu.text = "Fenster"
@@ -218,7 +271,7 @@ func _build_shell() -> void:
 	_window_menu.get_popup().index_pressed.connect(_on_window_menu)
 	_window_menu.get_popup().hide_on_checkable_item_selection = false
 	title_row.add_child(_window_menu)
-	title_row.add_child(Ui.icon_button("gear", "Einstellungen", show_workspace.bind("settings")))
+	title_row.add_child(Ui.icon_button("gear", "Einstellungen", func() -> void: _settings.open()))
 
 	# Ribbon: links der Arbeitsbereichs-Umschalter, daneben Reiter und Werkzeuggruppen.
 	var ribbon_bar := Ui.bar("ribbon", 8, 4)
@@ -258,8 +311,9 @@ func _build_switcher() -> Control:
 	_switch_button.tooltip_text = "Arbeitsbereich wechseln"
 	_switch_button.custom_minimum_size = Vector2(190, 0)
 	_switch_button.pressed.connect(func() -> void:
-		var pos := Vector2i(_switch_button.get_screen_position()) + Vector2i(0, int(_switch_button.size.y) + 4)
-		_switch_popup.popup(Rect2i(pos + get_window().position, Vector2i.ZERO)))
+		# get_screen_position liefert schon Bildschirmkoordinaten (samt Fensterposition).
+		var below := Vector2(0, _switch_button.size.y + 4) * get_window().content_scale_factor
+		_switch_popup.popup(Rect2i(Vector2i(_switch_button.get_screen_position() + below), Vector2i.ZERO)))
 	var row := Ui.hbox(10)
 	row.set_anchors_preset(Control.PRESET_FULL_RECT)
 	row.offset_left = 6
@@ -323,6 +377,84 @@ func _build_switch_popup() -> void:
 		texts.add_child(Ui.label(ws.ws_description(), "Hint"))
 		row.add_child(texts)
 		box.add_child(entry)
+
+
+# --- TV-Leiste ----------------------------------------------------------------------------------
+
+func _build_tv_sheet() -> void:
+	var play := workspace("play")
+	if play == null:
+		_tv_button.disabled = true
+		return
+	_tv_clip = Control.new()
+	_tv_clip.clip_contents = true
+	_tv_clip.visible = false
+	_tv_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_tv_clip)
+	_tv_sheet = PanelContainer.new()
+	var style := Look.box(Look.c("shell"), Look.c("line"), 0, 1, 0)
+	style.corner_radius_bottom_left = 10
+	style.corner_radius_bottom_right = 10
+	style.border_width_top = 0
+	style.shadow_color = Color(0, 0, 0, 0.35)
+	style.shadow_size = 10
+	_tv_sheet.add_theme_stylebox_override("panel", style)
+	_tv_clip.add_child(_tv_sheet)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_tv_sheet.add_child(scroll)
+	_tv_box = play.tv_panel
+	_tv_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var margin := Ui.padded(_tv_box, 14)
+	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(margin)
+
+
+## Lässt die TV-Leiste unter der Schaltfläche heraus- oder wieder hineinfahren.
+func _show_tv_sheet(on: bool) -> void:
+	if _tv_clip == null:
+		return
+	_tv_button.set_pressed_no_signal(on)
+	if _tv_tween:
+		_tv_tween.kill()
+	if not on:
+		workspace("play").tv_panel.hide_square()
+		_tv_tween = create_tween()
+		_tv_tween.tween_property(_tv_sheet, "position:y", -_tv_sheet.size.y - 12.0, 0.14).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+		_tv_tween.tween_callback(func() -> void: _tv_clip.visible = false)
+		return
+	workspace("play").tv_panel.refresh()
+	var top := _title_bar.global_position.y + _title_bar.size.y
+	var room := size.y - top - 30.0
+	var right := size.x - 8.0
+	_tv_clip.position = Vector2(maxf(8.0, right - TV_PANEL_WIDTH) - 12.0, top)
+	_tv_clip.size = Vector2(TV_PANEL_WIDTH + 24.0, room + 14.0)
+	_tv_sheet.size = Vector2(TV_PANEL_WIDTH, room)
+	_tv_sheet.position = Vector2(12.0, -room - 12.0)
+	_tv_clip.visible = true
+	_tv_clip.move_to_front()
+	# Die Höhe ergibt sich erst, wenn die umbrechenden Texte ihre Breite kennen.
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if not _tv_button.button_pressed:
+		return
+	var height := minf(room, _tv_box.get_combined_minimum_size().y + 30.0)
+	_tv_sheet.size.y = height
+	_tv_sheet.position.y = -height - 12.0
+	_tv_tween = create_tween()
+	_tv_tween.tween_property(_tv_sheet, "position:y", 0.0, 0.18).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+
+
+## Ein Klick neben die offene TV-Leiste oder Esc lässt sie wieder einfahren.
+func _input(event: InputEvent) -> void:
+	if _tv_clip == null or not _tv_button.button_pressed:
+		return
+	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+		_show_tv_sheet(false)
+	elif event is InputEventMouseButton and event.pressed:
+		var at: Vector2 = event.position
+		if not _tv_sheet.get_global_rect().has_point(at) and not _tv_button.get_global_rect().has_point(at):
+			_show_tv_sheet(false)
 
 
 func _fill_window_menu() -> void:

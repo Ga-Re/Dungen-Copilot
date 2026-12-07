@@ -212,7 +212,7 @@ func _end_action(event: InputEventMouseButton) -> void:
 			var snapping := snap_enabled != event.alt_pressed
 			if _dragging is Token:
 				if snapping:
-					_dragging.position = scene.snap(_dragging.position)
+					_dragging.position = scene.snap(_dragging.position, (_dragging as Token).data.size_cells)
 				scene.notify_token_moved(_dragging)
 				scene.changed.emit()
 			else:

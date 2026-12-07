@@ -11,15 +11,25 @@ godot --path . -e     # Projekt im Godot-Editor öffnen
 
 ## Stand
 
-Alle acht Arbeitsbereiche sind funktional: **Spiel leiten**, **Kampagnen**, **Karten**, **Assets**,
-**Kreaturen**, **Spieler**, **Kompendium** und **Einstellungen**.
+Alle sieben Arbeitsbereiche sind funktional: **Spiel leiten**, **Kampagnen**, **Karten**, **Assets**,
+**Kreaturen**, **Spieler** und **Kompendium**. Die **Einstellungen** öffnen sich über das Zahnrad
+oben rechts als eigenes Fenster (Bereiche links, Gruppen aus Zeilen rechts).
 
-**Oberfläche:** Vier Zeilen – Titelleiste (Rückgängig/Wiederholen, Dokument, Speicherstand, TV-Status,
-Menü „Fenster"), Ribbon (Arbeitsbereichs-Umschalter, Reiter, Werkzeuggruppen), Dock-Bereich
-(Arbeitsfläche in der Mitte, Panels links und rechts über die ganze Höhe, unten dazwischen: einklappbar, als eigenes, rahmenloses Fenster ablösbar,
+**Oberfläche:** Vier Zeilen – Titelleiste (Rückgängig/Wiederholen, Dokument, Speicherstand, TV-Schaltfläche,
+Menü „Fenster", Zahnrad), Ribbon (Arbeitsbereichs-Umschalter, Reiter, Werkzeuggruppen), Dock-Bereich
+(Arbeitsfläche in der Mitte, Panels links und rechts über die ganze Höhe, unten dazwischen: einklappbar – fährt die Maus in der eingeklappten Leiste über ein Symbol, fährt das Panel vorübergehend aus –,
+durch Herausziehen als eigenes, rahmenloses Fenster ablösbar,
 am Kopf ziehbar – an eine andere Stelle, in eine andere Zone oder als neue Spalte neben eine
 vorhandene, auch aus einem abgelösten Fenster zurück; Anordnung wird je Arbeitsbereich gemerkt) und Statusleiste. Werkzeuge stehen nur im Ribbon. Themen
 Dunkel, Hell und Pergament unter Einstellungen (gilt nach Neustart).
+
+**Skalierung:** Die Oberfläche folgt der Skalierung des Bildschirms (Retina) und lässt sich unter
+Einstellungen › Darstellung von 75 % bis 200 % einstellen; das gilt für alle Fenster außer der Spieleranzeige.
+
+**Karteneditor:** Ein Doppelklick auf eine Karte (oder der Reiter „Editor") zeigt sie groß auf der
+Arbeitsfläche, um das Raster auszurichten und ihre Angaben zu pflegen.
+
+**Asset-Editor:** Lichtquellen leuchten (samt Flackern) und Klänge laufen, solange „Effekte" im Ribbon an ist.
 
 **Filter:** Karten und Assets tragen Typ, Subtyp, Biom und Tags (Karten zusätzlich eine Beschreibung).
 Gefiltert wird über die Auswahlfelder neben der Suche oder im Browser; die Suche durchsucht alle Felder.
@@ -50,9 +60,10 @@ Wetter (Regen, Schnee, Glut, Nebelschwaden) läuft als GPU-Partikel (`weather_la
 (`2d6+3`, `4d6kh3`, Vorteil/Nachteil) und Protokoll. Änderungen an der Szene lassen sich mit
 Cmd+Z / Cmd+Shift+Z zurücknehmen.
 
-**Einstellungen › TV-Kalibrierung:** Auf dem TV erscheint ein weißes Prüfquadrat mit bekannter
+**TV-Schaltfläche (Titelleiste):** Ein Klick lässt die Einstellungen der Spieleranzeige herausfahren:
+Anzeige öffnen, Bildschirm, Vollbild, Lautstärke und die Kalibrierung. Auf dem TV erscheint ein weißes Prüfquadrat mit bekannter
 Kantenlänge in Pixeln. Die mit dem Lineal gemessene Länge eintragen, dazu die gewünschte Größe eines
-5-ft-Feldes (Standard 25,4 mm). Unter „Spiel leiten" stellt „Maßstabsgetreu" den TV dann so ein, dass
+5-ft-Feldes (Standard 25,4 mm). „Maßstab anwenden" (oder „Maßstab" im Ribbon) stellt den TV dann so ein, dass
 ein Feld genau diese Größe hat. Die Kalibrierung gilt für den TV in der verwendeten Auflösung.
 
 **Karten:** Die globale Kartenbibliothek. Bilder (PNG, JPG, WebP) und animierte Karten (MP4, WebM,
@@ -64,7 +75,7 @@ Animierte Karten laufen stumm in Endlosschleife und nur, solange ihre Szene sich
 die gewählte Session unter „Spiel leiten".
 
 **Spiel leiten:**
-- Rechts unter „Spieleranzeige (TV)" den Bildschirm wählen und die Spieleranzeige öffnen.
+- Über die TV-Schaltfläche oben rechts den Bildschirm wählen und die Spieleranzeige öffnen.
 - Szene in der Liste anklicken = Vorschau für den DM. „Diese Szene auf dem TV zeigen" schaltet sie live.
 - Der gelbe Rahmen in der DM-Ansicht zeigt den Ausschnitt, den der TV gerade darstellt.
 - Bild oder Video ins Fenster ziehen: Es wird in die Kartenbibliothek importiert und als neue Szene
@@ -156,7 +167,7 @@ zeigt `macos.debug.arm64` hier ebenfalls auf die Release-Bibliothek.
 - `src/data/` – Datenmodell und `Library` (Autoload): Laden, Speichern, Kartenimport
 - `src/campaign/` – Arbeitsbereich „Kampagnen"
 - `src/maps/` – Arbeitsbereich „Karten" (Kartenbibliothek)
-- `src/settings/` – Arbeitsbereich „Einstellungen" (TV-Kalibrierung)
+- `src/settings/` – Einstellungsfenster; die TV-Einstellungen liegen in `src/play/tv_panel.gd`
 - `src/map/` – gemeinsame Bausteine: Kartendarstellung (`map_backdrop`), Pan/Zoom-Ansicht (`pan_zoom_view`)
 - `src/play/` – Szene (`map_scene`), Nebel (`fog_layer`), Sicht (`vision_layer`), DM-Ansicht (`map_view`),
   TV-Fenster (`player_window`)

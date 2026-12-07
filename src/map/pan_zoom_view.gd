@@ -17,22 +17,29 @@ var _panning := false
 var _fit_size := Vector2.ZERO
 var _needs_fit := false
 var _empty_world := World2D.new()
+var _screen: TextureRect
+var _pixel_scale := 0.0
 
 
 func _init() -> void:
 	clip_contents = true
 	focus_mode = Control.FOCUS_CLICK
 
-	var container := SubViewportContainer.new()
-	container.stretch = true
-	container.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	container.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(container)
-
+	# Die Welt wird in voller Pixelauflösung gezeichnet, auch wenn die Oberfläche skaliert ist:
+	# Der SubViewport rechnet in den Einheiten dieser Ansicht, hat aber so viele Pixel wie der
+	# Bildschirm an dieser Stelle (siehe _sync_viewport).
 	viewport = SubViewport.new()
 	viewport.disable_3d = true
 	viewport.gui_disable_input = true
-	container.add_child(viewport)
+	viewport.size_2d_override_stretch = true
+	add_child(viewport)
+	_screen = TextureRect.new()
+	_screen.texture = viewport.get_texture()
+	_screen.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_screen.stretch_mode = TextureRect.STRETCH_SCALE
+	_screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_screen.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_screen)
 
 	camera = Camera2D.new()
 	viewport.add_child(camera)
@@ -111,6 +118,20 @@ func _view_input(_event: InputEvent) -> void:
 	pass
 
 
+func _process(_delta: float) -> void:
+	if is_visible_in_tree() and get_window().content_scale_factor != _pixel_scale:
+		_sync_viewport()
+
+
+func _sync_viewport() -> void:
+	if not is_inside_tree() or size.x < 1.0 or size.y < 1.0:
+		return
+	_pixel_scale = get_window().content_scale_factor
+	viewport.size = Vector2i((size * _pixel_scale).ceil()).max(Vector2i(2, 2))
+	viewport.size_2d_override = Vector2i(size.ceil()).max(Vector2i(2, 2))
+
+
 func _on_resized() -> void:
+	_sync_viewport()
 	if _needs_fit:
 		fit(_fit_size)

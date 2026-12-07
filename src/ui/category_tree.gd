@@ -21,7 +21,9 @@ func _init() -> void:
 		if _filling:
 			return
 		current = get_selected().get_metadata(0)
-		picked.emit(current))
+		# Erst nach dem Klick melden: Wer darauf den Baum neu füllt, darf das nicht mitten in
+		# dessen Auswahl tun.
+		picked.emit.call_deferred(current))
 
 
 ## Kategorien: [{ "id", "label", "count", "icon", "children": [...] (optional) }]

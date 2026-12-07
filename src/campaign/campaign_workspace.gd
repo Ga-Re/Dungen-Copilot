@@ -247,7 +247,7 @@ func _new_scene() -> void:
 		return
 	_scene_target = meta
 	_refresh_map_list()
-	_map_dialog.popup_centered(Vector2i(460, 420))
+	_map_dialog.popup_centered(Vector2i(Vector2(460, 420) * Library.ui_scale()))
 
 
 func _create_scene_from_selected_map() -> void:

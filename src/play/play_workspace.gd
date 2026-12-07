@@ -13,7 +13,7 @@ const InitiativePanel := preload("res://src/play/panels/initiative_panel.gd")
 const PropertiesPanel := preload("res://src/play/panels/properties_panel.gd")
 
 const TOOLS := {
-	"select": MapView.Tool.SELECT, "select_b": MapView.Tool.SELECT, "reveal": MapView.Tool.REVEAL,
+	"reveal": MapView.Tool.REVEAL,
 	"hide": MapView.Tool.HIDE, "ping": MapView.Tool.PING, "measure": MapView.Tool.MEASURE,
 	"wall": MapView.Tool.WALL, "cliff": MapView.Tool.CLIFF, "door": MapView.Tool.DOOR,
 	"erase": MapView.Tool.BARRIER_ERASE,
@@ -44,15 +44,15 @@ var _hint: Label
 var _hint_panel: Control
 var _scene_list: ItemList
 var _session_label: Label
-var _screen_option: OptionButton
-var _fullscreen_check: CheckBox
-var _calibration_label: Label
+## Einstellungen der Spieleranzeige; die Hülle hängt sie unter die TV-Schaltfläche der Titelleiste.
+var tv_panel: TvPanel
 var _properties: Control
 var _initiative: Control
 var _dice: Control
 var _palettes: Array = []
 var _grid_button: Button
 var _snap_button: Button
+var _select_button: Button
 var _brush: HSlider
 var _cliff_spin: SpinBox
 
@@ -77,7 +77,6 @@ func ribbon_tabs() -> Array:
 	return [
 		{"label": "Leiten", "groups": [
 			{"label": "Werkzeug", "buttons": [
-				{"id": "select", "icon": "cursor", "label": "Auswählen", "radio": "tool", "pressed": true, "tip": TOOL_HINTS[MapView.Tool.SELECT]},
 				{"id": "ping", "icon": "ping", "label": "Ping", "radio": "tool", "tip": TOOL_HINTS[MapView.Tool.PING]},
 				{"id": "measure", "icon": "ruler", "label": "Messen", "radio": "tool", "tip": TOOL_HINTS[MapView.Tool.MEASURE]},
 			]},
@@ -104,7 +103,7 @@ func ribbon_tabs() -> Array:
 		]},
 		{"label": "Spieler-TV", "groups": [
 			{"label": "Anzeige", "buttons": [
-				{"id": "tv_open", "icon": "tv", "label": "Anzeige", "toggle": true, "accent": true, "tip": "Spieleranzeige öffnen oder schließen (Bildschirm im Panel „Spieleranzeige“ wählen)"},
+				{"id": "tv_open", "icon": "tv", "label": "Anzeige", "toggle": true, "accent": true, "tip": "Spieleranzeige öffnen oder schließen (Bildschirm über die TV-Schaltfläche in der Titelleiste wählen)"},
 				{"id": "tv_show", "icon": "play", "label": "Szene zeigen", "tip": "Die Szene aus der DM-Ansicht auf dem TV zeigen"},
 				{"id": "tv_standby", "icon": "standby", "label": "Standby", "tip": "Den TV leeren, ohne die Anzeige zu schließen"},
 				{"id": "tv_blackout", "icon": "moon", "label": "Blackout", "toggle": true, "accent": true, "tip": "TV schwarz schalten – die Szene bleibt geladen"},
@@ -120,7 +119,6 @@ func ribbon_tabs() -> Array:
 		]},
 		{"label": "Aufbau", "groups": [
 			{"label": "Werkzeug", "buttons": [
-				{"id": "select_b", "icon": "cursor", "label": "Auswählen", "radio": "tool", "tip": TOOL_HINTS[MapView.Tool.SELECT]},
 			]},
 			{"label": "Sichtlinien", "buttons": [
 				{"id": "wall", "icon": "wall", "label": "Wand", "radio": "tool", "tip": TOOL_HINTS[MapView.Tool.WALL]},
@@ -157,6 +155,7 @@ func _ready() -> void:
 	player = PlayerWindow.new()
 	player.closed.connect(_sync_tv_buttons)
 	_runtime.add_child(player)
+	tv_panel = TvPanel.new(self)
 
 	_view = MapView.new()
 	_view.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -182,7 +181,6 @@ func build_panels() -> Array:
 	specs.append_array([
 		{"id": "properties", "title": "Eigenschaften", "icon": "list", "zone": "right", "control": _properties, "stretch": 2.0},
 		{"id": "tool", "title": "Werkzeug", "icon": "brush", "zone": "right", "control": _build_tool_panel(), "stretch": 0.6},
-		{"id": "tv", "title": "Spieleranzeige", "icon": "tv", "zone": "right", "control": _build_tv_panel(), "collapsed": true},
 		{"id": "initiative", "title": "Initiative", "icon": "sword", "zone": "bottom", "control": _initiative, "stretch": 1.4},
 		{"id": "dice", "title": "Würfel", "icon": "dice", "zone": "bottom", "control": _dice},
 		{"id": "log", "title": "Protokoll", "icon": "note", "zone": "bottom", "control": LogPanel.new(shell), "stretch": 0.8},
@@ -191,17 +189,15 @@ func build_panels() -> Array:
 
 
 func ws_ready() -> void:
-	_refresh_screens()
+	tv_panel.refresh_screens()
 	Library.campaigns_changed.connect(_sync_with_library)
 	Library.active_session_changed.connect(_sync_with_library)
 	Library.quitting.connect(_flush_fog)
 	Library.map_changed.connect(_on_map_changed)
 	Library.map_deleted.connect(_on_map_deleted)
-	Library.settings_changed.connect(_sync_calibration)
 	Library.assets.item_changed.connect(_on_asset_changed)
 	get_window().files_dropped.connect(_on_files_dropped)
 	_sync_with_library()
-	_sync_calibration()
 	_sync_tv_buttons()
 	_set_tool(MapView.Tool.SELECT)
 
@@ -309,7 +305,7 @@ func on_tool(id: String, pressed: bool) -> void:
 				say("Zentrieren geht nur, wenn die Szene der DM-Ansicht auch auf dem TV läuft.")
 		"tv_scale":
 			if not player.use_calibrated_scale():
-				say("Der TV ist noch nicht kalibriert. Miss unter Einstellungen › TV-Kalibrierung das Prüfquadrat aus.")
+				say("Der TV ist noch nicht kalibriert. Klicke oben rechts auf die TV-Schaltfläche und miss das Prüfquadrat aus.")
 		"ini_roll":
 			dock.reveal("initiative")
 			_initiative.call("roll_all")
@@ -329,8 +325,10 @@ func _set_tool(tool: MapView.Tool) -> void:
 	if tool != MapView.Tool.PLACE:
 		for palette: Control in _palettes:
 			palette.call("clear_selection")
+	_select_button.set_pressed_no_signal(tool == MapView.Tool.SELECT)
 	if tool == MapView.Tool.SELECT and ribbon:
-		ribbon.set_pressed("select", true)
+		for id: String in TOOLS:
+			ribbon.clear_radio(id)
 
 
 ## Schaltet auf „Platzieren" mit dem gewählten Eintrag einer Liste.
@@ -583,7 +581,7 @@ func _on_map_imported(map: MapEntry) -> void:
 # --- Spieler-TV -----------------------------------------------------------------------------
 
 func open_player() -> void:
-	player.open(_screen_option.get_selected_id(), _fullscreen_check.button_pressed)
+	player.open(tv_panel.screen(), tv_panel.fullscreen())
 	get_window().grab_focus()
 	_sync_tv_buttons()
 
@@ -593,30 +591,6 @@ func _sync_tv_buttons() -> void:
 		ribbon.set_pressed("tv_open", player.visible)
 		ribbon.set_pressed("tv_blackout", player.blackout)
 	_refresh_scene_list()
-
-
-func _sync_calibration() -> void:
-	if PlayerWindow.is_calibrated():
-		var cell_mm := float(Library.get_setting("tv_cell_mm", PlayerWindow.DEFAULT_CELL_MM))
-		_calibration_label.text = "Kalibriert: Mit „Maßstab“ ist ein Feld auf dem TV %s mm groß." % str(snappedf(cell_mm, 0.1))
-	else:
-		_calibration_label.text = "Noch nicht kalibriert. Unter Einstellungen › TV-Kalibrierung das Prüfquadrat ausmessen."
-
-
-func _refresh_screens() -> void:
-	var own_screen := get_window().current_screen
-	var count := DisplayServer.get_screen_count()
-	_screen_option.clear()
-	for i in count:
-		var screen_size := DisplayServer.screen_get_size(i)
-		var suffix := "  (DM)" if i == own_screen else ""
-		_screen_option.add_item("Bildschirm %d – %d×%d%s" % [i + 1, screen_size.x, screen_size.y, suffix], i)
-	for i in count:
-		if i != own_screen:
-			_screen_option.select(i)
-			break
-	# Mit nur einem Bildschirm ist ein normales Fenster zum Testen praktischer.
-	_fullscreen_check.button_pressed = count > 1
 
 
 # --- Aufbau ---------------------------------------------------------------------------------
@@ -642,6 +616,10 @@ func _build_canvas_overlays() -> void:
 	add_child(bar)
 	var row := Ui.hbox(2)
 	bar.add_child(row)
+	_select_button = Ui.icon_button("cursor", TOOL_HINTS[MapView.Tool.SELECT], func(_on: bool) -> void:
+		_set_tool(MapView.Tool.SELECT), true)
+	row.add_child(_select_button)
+	row.add_child(VSeparator.new())
 	_grid_button = Ui.icon_button("grid", "Raster ein- oder ausblenden", func(on: bool) -> void:
 		if preview_scene():
 			preview_scene().set_grid_visible(on), true)
@@ -686,29 +664,4 @@ func _build_tool_panel() -> Control:
 	_cliff_spin.value = 2.0
 	_cliff_spin.tooltip_text = "Höhe der Klippen, die du als Nächstes zeichnest. 1 Feld = 5 ft.\nJe höher die Klippe, desto näher muss man an die Kante, um hinabzusehen."
 	box.add_child(Ui.row("Klippenhöhe", _cliff_spin))
-	return parts[0]
-
-
-func _build_tv_panel() -> Control:
-	var parts := Ui.scroll_box()
-	var box: VBoxContainer = parts[1]
-	var screen_row := Ui.hbox(4)
-	_screen_option = OptionButton.new()
-	_screen_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_screen_option.clip_text = true
-	screen_row.add_child(_screen_option)
-	screen_row.add_child(Ui.icon_button("refresh", "Bildschirme neu einlesen", _refresh_screens))
-	box.add_child(screen_row)
-	_fullscreen_check = Ui.check("Vollbild auf diesem Bildschirm")
-	box.add_child(_fullscreen_check)
-	_calibration_label = Ui.hint("")
-	box.add_child(_calibration_label)
-	var volume := HSlider.new()
-	volume.min_value = 0.0
-	volume.max_value = 1.0
-	volume.step = 0.05
-	volume.value = float(Library.get_setting("sound_volume", 1.0))
-	volume.value_changed.connect(func(value: float) -> void: Library.set_setting("sound_volume", value))
-	box.add_child(Ui.row("Lautstärke", volume))
-	box.add_child(Ui.hint("Öffnen, Szene zeigen, Blackout und den Ausschnitt steuerst du im Ribbon."))
 	return parts[0]
