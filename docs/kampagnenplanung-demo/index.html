@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dungeon Copilot Kampagnenplanung</title>
+<style>
+/* Layout: die vier Zeilen der App (Titelleiste, Ribbon, Dock mit links/Mitte/rechts, Statusleiste), Thema „Dunkel“ aus look.gd. */
+:root{
+  color-scheme:dark;
+  --bg:#17191d; --shell:#22252a; --ribbon:#2a2d33; --panel:#2b2f35; --panel2:#343840; --line:#3e434c;
+  --fg:#dadee4; --dim:#9aa2ad; --faint:#69717c;
+  --accent:#e2a03c; --accent-soft:#e2a03c29; --on-accent:#1b1508;
+  --ok:#5db776; --warn:#e3b341; --crit:#e2554c; --arcane:#a77bf3;
+  --ui:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --head:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);font:14px/1.45 var(--ui);font-variant-numeric:tabular-nums}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.ic{flex:none;vertical-align:-3px}
+#app{height:100%;display:grid;grid-template-rows:auto auto auto minmax(0,1fr) auto}
+/* Titelleiste */
+.title{background:var(--shell);display:flex;align-items:center;gap:12px;padding:6px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.title b{font-family:var(--head);font-size:15px;letter-spacing:.02em}
+.title .doc{color:var(--dim)}
+.title .sp{flex:1}
+.pill{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:99px;border:1px solid var(--line);font-size:12px;color:var(--dim);white-space:nowrap}
+.pill.on{color:var(--crit);border-color:var(--crit)} .pill.ok{color:var(--ok);border-color:var(--ok)} .pill.acc{color:var(--accent);border-color:var(--accent)} .pill.warn{color:var(--warn);border-color:var(--warn)} .pill.arc{color:var(--arcane);border-color:var(--arcane)}
+/* Ribbon */
+.ribbon{background:var(--ribbon);border-bottom:1px solid var(--line);padding:0 16px}
+.wsrow{display:flex;gap:2px;align-items:flex-end;overflow-x:auto}
+.ws,.tab{background:none;border:0;padding:7px 12px;color:var(--dim);cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap}
+.ws:hover,.tab:hover{color:var(--fg)}
+.ws.sel{color:var(--fg);font-weight:600;border-color:var(--accent)}
+.ws:disabled{color:var(--faint);cursor:default}
+.tab.sel{color:var(--accent);border-color:var(--accent)}
+.wsrow .sep{width:1px;align-self:stretch;margin:6px 8px;background:var(--line)}
+.tools{display:flex;gap:18px;padding:8px 0;flex-wrap:wrap;border-top:1px solid var(--line)}
+.grp{display:flex;flex-direction:column;gap:3px}
+.grp>div{display:flex;gap:4px;flex-wrap:wrap}
+.grp>span{font-size:11px;color:var(--faint);text-transform:uppercase;letter-spacing:.06em}
+.btn{display:inline-flex;align-items:center;gap:6px;background:var(--panel2);border:1px solid var(--line);border-radius:5px;padding:4px 10px;cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:var(--dim)}
+.btn.acc{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
+.btn.sm{padding:1px 7px;font-size:12px} .btn.ghost{background:none}
+.btn.live{border-color:var(--crit);color:var(--crit)}
+.btn:disabled{opacity:.4;cursor:default}
+.hint{background:var(--accent-soft);color:var(--fg);padding:5px 16px;font-size:13px;display:flex;gap:8px;align-items:flex-start;border-bottom:1px solid var(--line)}
+.hint .ic{color:var(--accent);margin-top:2px}
+/* Dock */
+.dock{display:grid;gap:1px;background:var(--line);min-height:0}
+.dock.c3{grid-template-columns:250px minmax(0,1fr) 340px}
+.dock.c2{grid-template-columns:minmax(0,1fr) 340px}
+.dock.c1{grid-template-columns:minmax(0,1fr)}
+.pane{background:var(--panel);min-height:0;display:flex;flex-direction:column;min-width:0}
+.pane.mid{background:var(--bg)}
+.ph{padding:6px 12px;font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--dim);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:6px;background:var(--shell)}
+.ph .sp{flex:1}
+.pb{overflow:auto;padding:12px;flex:1;display:flex;flex-direction:column;gap:12px}
+.mid .pb{padding:16px 20px;gap:18px}
+.pb>*{flex-shrink:0}
+.status{background:var(--shell);border-top:1px solid var(--line);padding:3px 16px;font-size:12px;color:var(--dim);display:flex;gap:18px;flex-wrap:wrap}
+/* Bausteine */
+h2{font:600 22px/1.2 var(--head);margin:0;text-wrap:balance}
+h3{font:600 12px var(--ui);text-transform:uppercase;letter-spacing:.07em;color:var(--dim);margin:0;display:flex;align-items:center;gap:8px}
+h3 .sp{flex:1} h3 .n{color:var(--faint);font-weight:400;text-transform:none;letter-spacing:0}
+.sec{display:flex;flex-direction:column;gap:8px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.sp{flex:1}
+.dim{color:var(--dim)} .faint{color:var(--faint)} .small{font-size:12px}
+input[type=text],input[type=number],input[type=date],select,textarea{background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:4px 7px;width:100%;min-width:0}
+textarea{resize:vertical;min-height:58px;line-height:1.4}
+input.big{font:600 22px var(--head);background:none;border-color:transparent;padding:2px 4px;margin-left:-4px}
+input.big:hover,input.big:focus{border-color:var(--line);background:var(--panel)}
+label.f{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--dim)}
+label.c{display:flex;gap:7px;align-items:center;cursor:pointer}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.list{display:flex;flex-direction:column;gap:2px}
+.it{display:flex;gap:8px;align-items:center;padding:6px 8px;border-radius:5px;cursor:pointer;border:1px solid transparent;text-align:left;background:none;width:100%}
+.it:hover{background:var(--panel2)}
+.it.sel{background:var(--accent-soft);border-color:var(--accent)}
+.it .t{flex:1;min-width:0}
+.it .t small{display:block;color:var(--dim);font-size:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:12px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
+.chip{display:inline-flex;align-items:center;gap:4px;background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:0 6px;font-size:12px;color:var(--dim);cursor:pointer;white-space:nowrap}
+.chip:hover{color:var(--fg);border-color:var(--dim)}
+.chip.x:hover{color:var(--crit)}
+.chips{display:flex;gap:4px;flex-wrap:wrap;align-items:center}
+/* Ablauf */
+.beat{display:grid;grid-template-columns:auto 26px minmax(0,1fr) auto;gap:8px;align-items:center;background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--line);border-radius:5px;padding:7px 8px;cursor:pointer}
+.beat.sel{border-color:var(--accent);background:var(--accent-soft)}
+.beat.combat{border-left-color:var(--crit)} .beat.social{border-left-color:var(--arcane)} .beat.explore{border-left-color:var(--ok)} .beat.story{border-left-color:var(--accent)}
+.beat.done{opacity:.55} .beat.live{box-shadow:0 0 0 1px var(--crit)}
+.beat .grip{color:var(--faint);cursor:grab}
+.beat .no{color:var(--faint);text-align:center}
+.beat .tt{font-weight:600} .beat .meta{display:flex;gap:4px;flex-wrap:wrap;margin-top:3px}
+.beat.over{border-top:2px solid var(--accent)}
+.iconbtn{background:none;border:0;color:var(--faint);cursor:pointer;padding:2px;border-radius:3px;display:inline-flex}
+.iconbtn:hover{color:var(--fg);background:var(--panel2)}
+.meter{height:8px;background:var(--panel2);border-radius:99px;overflow:hidden;position:relative;min-width:120px}
+.meter i{position:absolute;inset:0 auto 0 0;background:var(--accent);border-radius:99px}
+.meter.ok i{background:var(--ok)} .meter.warn i{background:var(--warn)} .meter.crit i{background:var(--crit)}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:4px}
+.step{font-size:12px;padding:3px 7px;border-radius:4px;border:1px solid var(--line);color:var(--faint);display:flex;gap:5px;align-items:center}
+.step.ok{color:var(--ok);border-color:#5db77655}
+button.step{background:none;cursor:pointer}
+.secret{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:start;padding:6px 8px;border-radius:5px;border:1px solid transparent;cursor:pointer}
+.secret:hover{background:var(--panel)} .secret.sel{background:var(--accent-soft);border-color:var(--accent)}
+.secret.rev .tx{text-decoration:line-through;color:var(--faint)}
+.gm{border-left:3px solid var(--arcane);background:#a77bf314;padding:6px 9px;border-radius:0 4px 4px 0}
+.read{border-left:3px solid var(--accent);background:var(--accent-soft);padding:6px 9px;border-radius:0 4px 4px 0;font-family:var(--head);font-size:15px}
+.tag{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--arcane)}
+.read .tag{color:var(--accent);font-family:var(--ui)}
+/* Quests */
+.board{display:grid;grid-template-columns:repeat(3,minmax(230px,1fr));gap:12px;align-items:start;overflow-x:auto}
+.col{background:var(--shell);border:1px solid var(--line);border-radius:7px;padding:10px;display:flex;flex-direction:column;gap:8px;min-height:120px}
+/* Uhr */
+.clock{display:flex;gap:3px}
+.clock button{width:22px;height:22px;border-radius:50%;border:2px solid var(--crit);background:none;cursor:pointer;padding:0}
+.clock button.f{background:var(--crit)}
+.calgrid{display:grid;grid-template-columns:repeat(10,1fr);gap:3px}
+.day{aspect-ratio:1;border:1px solid var(--line);border-radius:4px;padding:2px 4px;font-size:12px;color:var(--dim);background:var(--panel);display:flex;flex-direction:column;gap:2px;min-width:0;overflow:hidden}
+.day.today{border-color:var(--accent);color:var(--accent);font-weight:700}
+.day i{display:block;height:4px;border-radius:2px;background:var(--arcane)}
+.day i.s{background:var(--accent)}
+.tl{border-left:2px solid var(--line);padding-left:12px;display:flex;flex-direction:column;gap:10px}
+.tl>div{position:relative}
+.tl>div:before{content:"";position:absolute;left:-18px;top:6px;width:10px;height:10px;border-radius:50%;background:var(--accent)}
+.tl>div.ev:before{background:var(--arcane)}
+/* Karte, TV */
+.map{position:relative;aspect-ratio:16/9;border-radius:6px;overflow:hidden;border:1px solid var(--line)}
+.map:after{content:"";position:absolute;inset:0;background-image:linear-gradient(#0002 1px,transparent 1px),linear-gradient(90deg,#0002 1px,transparent 1px);background-size:5% 8.89%}
+.tok{position:absolute;width:4.2%;aspect-ratio:1;border-radius:50%;border:2px solid #fff;transform:translate(-50%,-50%);z-index:2;font-size:9px;display:grid;place-items:center;color:#fff;font-weight:700}
+.tok.foe{border-color:#300}
+.fog{position:absolute;inset:0;z-index:3;background:radial-gradient(circle at 22% 55%,transparent 0 16%,#000d 30%)}
+.frame{position:absolute;inset:8% 10%;border:2px solid #f2d23c;z-index:4;pointer-events:none}
+.tv{aspect-ratio:16/9;background:#000;border:3px solid #111;border-radius:6px;overflow:hidden;position:relative;display:grid}
+.tv .map{border:0;border-radius:0;aspect-ratio:auto;height:100%}
+.tv .slide{padding:8% 9%;display:flex;flex-direction:column;gap:6px;justify-content:center;font-family:var(--head);font-size:11px;line-height:1.35;overflow:hidden}
+.tv .slide h4{margin:0;font-size:15px;color:var(--accent)}
+.tv .paper{background:#e6dcc2;color:#2c2416}
+.tv .paper h4{color:#9c3b1b}
+.init{display:grid;grid-template-columns:auto 1fr auto;gap:2px 10px;align-items:center}
+.init .cur{color:var(--accent);font-weight:700}
+.log{font-size:12px;color:var(--dim);display:flex;flex-direction:column;gap:3px}
+/* Dialog, Toast */
+#modal{position:fixed;inset:0;background:#000a;display:none;place-items:center;padding:16px;z-index:20}
+#modal.open{display:grid}
+.dlg{background:var(--panel);border:1px solid var(--line);border-radius:9px;max-width:720px;width:100%;max-height:100%;overflow:auto;padding:18px;display:flex;flex-direction:column;gap:14px}
+#toast{position:fixed;left:50%;bottom:36px;transform:translateX(-50%);background:var(--accent);color:var(--on-accent);padding:7px 16px;border-radius:6px;font-weight:600;opacity:0;transition:opacity .25s;pointer-events:none;z-index:30;max-width:90%}
+#toast.show{opacity:1}
+table{border-collapse:collapse;width:100%}
+td,th{text-align:left;padding:6px 10px 6px 0;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);font-weight:600}
+.prose{max-width:68ch;display:flex;flex-direction:column;gap:10px}
+.prose p{margin:0}
+@media (max-width:980px){
+  html,body{height:auto}
+  #app{height:auto;display:block}
+  .dock.c3,.dock.c2{grid-template-columns:minmax(0,1fr)}
+  .pb{overflow:visible}
+  .board{grid-template-columns:minmax(0,1fr)}
+}
+@media (prefers-reduced-motion:reduce){#toast{transition:none}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="modal"></div>
+<div id="toast" role="status"></div>
+<script>
+"use strict";
+// ---------- Icons ----------
+const I={flag:'M5 21V4h12l-3 4 3 4H5',cal:'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',map:'M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14',play:'M7 4l13 8-13 8z',plus:'M12 5v14M5 12h14',trash:'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',eye:'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6z',tv:'M3 5h18v12H3zM8 21h8M12 17v4',sword:'M20 4L9 15M20 4h-5M20 4v5M6 14l4 4M4 20l4-4',key:'M15 8a4 4 0 11-8 0 4 4 0 018 0zM11 12v9M11 17h3M11 21h3',user:'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c0-4 4-6 8-6s8 2 8 6',pin:'M12 22s7-7 7-12a7 7 0 10-14 0c0 5 7 12 7 12zM12 8a2 2 0 100 4 2 2 0 000-4z',scroll:'M6 4h12v14a2 2 0 01-2 2H6zM6 4a2 2 0 00-2 2v2h2M9 9h6M9 13h6',music:'M9 18V5l10-2v13M9 18a3 3 0 11-6 0 3 3 0 016 0zM19 16a3 3 0 11-6 0 3 3 0 016 0z',gem:'M6 3h12l4 6-10 12L2 9zM2 9h20',clock:'M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2',check:'M4 12l5 5L20 6',up:'M6 15l6-6 6 6',down:'M6 9l6 6 6-6',grip:'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',shield:'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z',chat:'M4 5h16v11H9l-5 4z',compass:'M12 21a9 9 0 100-18 9 9 0 000 18zM15 9l-2 4-4 2 2-4z',star:'M12 3l2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 17l-5.4 2.8 1.1-6.1L3.2 9.4l6.1-.8z',x:'M6 6l12 12M18 6L6 18',moon:'M20 14A8 8 0 019 4a8 8 0 1011 10z',arrow:'M5 12h14M13 6l6 6-6 6',info:'M12 21a9 9 0 100-18 9 9 0 000 18zM12 11v6M12 7.5v.5',list:'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01'};
+const ic=(n,s=15)=>`<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${I[n]||''}"/></svg>`;
+const h=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let uid=100; const nid=p=>p+(++uid);
+
+// ---------- Beispieldaten ----------
+const MONTHS=['Eismond','Taumond','Saatmond','Blütemond','Heumond','Sonnmond','Erntemond','Weinmond','Nebelmond','Laubmond','Frostmond','Julmond'];
+const fmtDay=d=>`${d%30+1}. ${MONTHS[Math.floor(d/30)%12]} ${Math.floor(d/360)}`;
+const DAY0=412*360+6*30;
+const TYPES={combat:{l:'Begegnung',i:'sword'},social:{l:'Gespräch',i:'chat'},explore:{l:'Erkundung',i:'compass'},story:{l:'Erzählung',i:'scroll'}};
+const ETYPES={npc:{l:'NSCs',one:'NSC',i:'user'},ort:{l:'Orte',one:'Ort',i:'pin'},fraktion:{l:'Fraktionen',one:'Fraktion',i:'shield'},item:{l:'Gegenstände',one:'Gegenstand',i:'gem'},handout:{l:'Handouts',one:'Handout',i:'scroll'}};
+const CREATURES={goblin:{n:'Goblin',xp:50,cr:'1/4'},boss:{n:'Goblin-Boss',xp:200,cr:'1'},oger:{n:'Oger',xp:450,cr:'2'},magmin:{n:'Magmin',xp:100,cr:'1/2'},hobgoblin:{n:'Hobgoblin',xp:100,cr:'1/2'},worg:{n:'Worg',xp:100,cr:'1/2'}};
+const MAPS={wald:{n:'Waldlichtung am Fluss',css:'linear-gradient(100deg,transparent 58%,#1a4d73 60%,#2a6a94 66%,#1a4d73 72%,transparent 74%),radial-gradient(ellipse at 30% 60%,#5c6b33,#29451f 70%)'},hoehle:{n:'Tropfsteinhöhle',css:'radial-gradient(ellipse at 70% 30%,#144047 0 12%,transparent 14%),radial-gradient(ellipse at 50% 50%,#5c544f,#262429 75%)'},lava:{n:'Lavafeld',css:'linear-gradient(170deg,transparent 40%,#f2590d 43%,#ffb347 48%,#f2590d 53%,transparent 56%),radial-gradient(ellipse at 40% 40%,#4d382e,#1f1a1a 80%)'}};
+const MUSIC=['','Wald bei Tag','Kampf – Trommeln','Höhle, Tropfen','Glut und Grollen','Taverne','Spannung'];
+const WEATHER={'':'kein Wetter',rain:'Regen',snow:'Schnee',embers:'Glut',mist:'Nebelschwaden'};
+const D={
+  name:'Die Asche von Karrgrund', day:DAY0+13, evening:210,
+  party:[{n:'Thorin',k:'Zwerg, Kämpfer',lv:3,pw:13,c:'#4080d9',hook:'Sucht die verlorene Esse seiner Sippe.'},{n:'Lyra',k:'Elfin, Magierin',lv:3,pw:12,c:'#4da666',hook:'Sammelt Zwergenrunen für ihr Zauberbuch.'},{n:'Mira',k:'Halbling, Schurkin',lv:3,pw:15,c:'#9966cc',hook:'Schuldet dem Silberhand-Bund 200 GM.'},{n:'Kael',k:'Mensch, Waldläufer',lv:3,pw:14,c:'#d98c33',hook:'Sein Bruder Joren verschwand vor einem Jahr im Lavafeld.'}],
+  ents:[
+    {id:'e1',type:'npc',name:'Vogtin Irmel Dask',sum:'Vogtin von Karrgrund. Streng, übermüdet, zahlt pünktlich.',secret:'Hat die Minenkarte selbst an den Silberhand-Bund verkauft, um die Schulden des Dorfes zu decken.',tags:'Karrgrund, Auftraggeberin',links:['e6','e9','e11'],known:true},
+    {id:'e2',type:'npc',name:'Skrik',sum:'Goblin-Späher der Glutzungen. Feige, redselig, wenn man ihn füttert.',secret:'Kennt den Seiteneingang zur Tropfsteinhöhle. Verrät ihn für freies Geleit.',tags:'Goblin, Glutzungen',links:['e10','e7'],known:false},
+    {id:'e3',type:'npc',name:'Gruhl',sum:'Oger in der Tropfsteinhöhle. Bewacht den Durchgang zum Lavafeld.',secret:'Wird von den Goblins hungrig gehalten. Ein halbes Schwein macht ihn friedlich.',tags:'Oger',links:['e7','e10'],known:false},
+    {id:'e4',type:'npc',name:'Halda Rußbart',sum:'Schmiedin in Karrgrund. Kauft Erz und erkennt Zwergenarbeit.',secret:'Ihr Großvater hat Kharn-Dul verschlossen. Sie besitzt den zweiten Siegelring.',tags:'Karrgrund, Zwergin',links:['e6','e12','e13'],known:true},
+    {id:'e5',type:'npc',name:'Meister Ovin',sum:'Fährmann am Graufluss. Hört alles, was über das Wasser kommt.',secret:'',tags:'Furt',links:['e8'],known:true},
+    {id:'e6',type:'ort',name:'Karrgrund',sum:'Dorf an der Erzstraße, 300 Seelen, eine Schmiede, ein Gasthaus.',secret:'',tags:'Dorf, Heimatbasis',links:['e1','e4','e9'],known:true},
+    {id:'e7',type:'ort',name:'Tropfsteinhöhle',sum:'Feuchte Höhle oberhalb der Furt. Unterschlupf der Glutzungen.',secret:'Ein überfluteter Gang führt am Oger vorbei (SG 13 Athletik).',tags:'Höhle, Dunkel',links:['e3','e10'],known:true},
+    {id:'e8',type:'ort',name:'Furt am Graufluss',sum:'Flache Stelle der Erzstraße. Hier wurden die Karren überfallen.',secret:'',tags:'Wald, Fluss',links:['e5'],known:true},
+    {id:'e14',type:'ort',name:'Kharn-Dul',sum:'Verschüttete Zwergenschmiede unter dem Lavafeld.',secret:'Die Esse brennt wieder, seit jemand das erste Siegel gebrochen hat.',tags:'Zwergenruine',links:['e12','e4'],known:false},
+    {id:'e9',type:'fraktion',name:'Rat von Karrgrund',sum:'Fünf Älteste, die über Zölle und Wache entscheiden.',secret:'Zwei Stimmen sind bereits gekauft.',tags:'Karrgrund',links:['e1','e11'],known:true},
+    {id:'e10',type:'fraktion',name:'Glutzungen',sum:'Goblinstamm mit einem Flammenzeichen auf den Schilden.',secret:'Das Zeichen ist ein Zwergensiegel, das sie in Kharn-Dul gefunden haben.',tags:'Goblins, Gegner',links:['e2','e3','e7'],known:true},
+    {id:'e11',type:'fraktion',name:'Silberhand-Bund',sum:'Händlerbund aus der Stadt. Kauft Schürfrechte entlang der Erzstraße.',secret:'Bezahlt die Glutzungen in Silber, damit die Straße unsicher bleibt und das Land billig wird.',tags:'Händler',links:['e1','e9'],known:false},
+    {id:'e12',type:'item',name:'Siegelring der Glutzunge',sum:'Schwerer Eisenring mit Flammenrune. Öffnet das Tor von Kharn-Dul.',secret:'Es gibt zwei. Den zweiten trägt Halda.',tags:'Schlüssel, magisch',links:['e14','e4'],known:false},
+    {id:'e15',type:'item',name:'Trank der Feuerresistenz',sum:'Rubinrote Flüssigkeit, riecht nach Zimt.',secret:'',tags:'Trank',links:[],known:false},
+    {id:'e13',type:'handout',name:'Zerrissene Minenkarte',sum:'Halbe Pergamentkarte. Zeigt einen Stollen unter dem Lavafeld und die Worte „…nur zu zweit über die Glut“.',secret:'Die andere Hälfte liegt bei der Vogtin.',tags:'Karte',links:['e14','e1'],known:false},
+    {id:'e16',type:'handout',name:'Brief mit Silbersiegel',sum:'„Haltet die Straße bis zum Julmond geschlossen. Zahlung wie vereinbart an der Furt.“ Kein Absender, Siegel: eine offene Hand.',secret:'Handschrift der Vogtin? Nein. Es ist die ihres Schreibers.',tags:'Brief',links:['e11'],known:false},
+  ],
+  quests:[
+    {id:'q1',name:'Die verschwundenen Karren',st:'aktiv',giver:'e1',reward:'150 GM',text:'Drei Erzkarren sind an der Furt verschwunden.',obj:[{t:'Überfallort untersuchen',d:true},{t:'Der Spur zur Höhle folgen',d:true},{t:'Auftraggeber der Goblins finden',d:false}]},
+    {id:'q2',name:'Rußbarts Erz',st:'aktiv',giver:'e4',reward:'Meisterhafte Waffe nach Wahl',text:'Halda braucht Glut-Erz aus dem Lavafeld.',obj:[{t:'Drei Brocken Glut-Erz bergen',d:false}]},
+    {id:'q3',name:'Jorens Spur',st:'geruecht',giver:'',reward:'',text:'Kaels Bruder trug denselben Ring wie die Goblin-Anführer.',obj:[{t:'Herausfinden, woher der Ring stammt',d:false}]},
+    {id:'q4',name:'Warmes Wasser im Graufluss',st:'geruecht',giver:'e5',reward:'',text:'Der Fährmann schwört, der Fluss dampfe morgens.',obj:[]},
+    {id:'q5',name:'Goblins an der Furt vertreiben',st:'erledigt',giver:'e1',reward:'50 GM',text:'',obj:[{t:'Hinterhalt überleben',d:true}]},
+  ],
+  fronts:[
+    {id:'f1',name:'Die Glutzungen erwachen',size:6,fill:2,goal:'Kharn-Duls Esse entfachen und Karrgrund niederbrennen.',omens:[{at:2,t:'Überfälle auf Erzkarren'},{at:4,t:'Die Esse brennt, nachts glüht der Himmel'},{at:6,t:'Karrgrund wird belagert'}]},
+    {id:'f2',name:'Der Silberhand-Bund kauft den Rat',size:4,fill:1,goal:'Schürfrechte der ganzen Erzstraße.',omens:[{at:2,t:'Ein dritter Ältester wechselt die Seite'},{at:4,t:'Die Vogtin wird abgesetzt'}]},
+  ],
+  events:[{day:DAY0+19,t:'Markttag in Karrgrund'},{day:DAY0+24,t:'Vollmond'},{day:DAY0+29,t:'Ratssitzung'}],
+  sessions:[
+    {id:'s1',no:1,title:'Der Überfall an der Furt',date:'2026-10-03',day:DAY0+8,status:'gespielt',xp:300,recap:'Die Gruppe eskortiert einen Erzkarren und gerät an der Furt in einen Goblin-Hinterhalt. Mira entdeckt das Flammenzeichen auf einem Schild.',beats:[],secrets:[],loot:[]},
+    {id:'s2',no:2,title:'Spuren im Tropfstein',date:'2026-10-17',day:DAY0+10,status:'gespielt',xp:450,recap:'Die Spur führt zur Tropfsteinhöhle. Die Gruppe zieht sich vor dem Oger zurück und nimmt den Späher Skrik gefangen.',beats:[],secrets:[],loot:[]},
+    {id:'s3',no:3,title:'Das Zeichen der Glutzunge',date:'2026-11-14',day:DAY0+12,status:'gespielt',xp:400,recap:'In Karrgrund erkennt Halda das Zeichen als Zwergenrune. Die Vogtin drängt zur Eile. Nachts brennt ein zweiter Karren vor dem Dorf.',beats:[],secrets:[],loot:[]},
+    {id:'s4',no:4,title:'Abstieg ins Lavafeld',date:'2026-12-12',day:DAY0+13,status:'geplant',xp:0,recap:'',pcCheck:true,notes:'Mira war letzte Session wenig im Rampenlicht – beim Verhör Raum geben.',
+      beats:[
+        {id:'b1',title:'Der Karren brennt',type:'combat',min:35,map:'wald',dark:false,weather:'embers',music:'Kampf – Trommeln',read:'Funken treiben über die Furt. Zwischen den Bäumen kippt ein brennender Karren, und aus dem Rauch gellt ein Horn.',notes:'Goblins fliehen, sobald der Boss fällt. Einer trägt den Brief mit Silbersiegel.',enc:[{c:'goblin',n:4},{c:'boss',n:1}],handouts:['e16'],links:['e8','e10'],state:''},
+        {id:'b2',title:'Verhör am Lagerfeuer',type:'social',min:25,map:'',dark:false,weather:'',music:'Spannung',read:'',notes:'Skrik redet für Essen. Einschüchtern SG 10, er lügt aber bei SG < 15 über die Zahl der Wachen.',enc:[],handouts:[],links:['e2'],state:''},
+        {id:'b3',title:'Durch die Tropfsteinhöhle',type:'explore',min:45,map:'hoehle',dark:true,weather:'mist',music:'Höhle, Tropfen',read:'Kalter Atem schlägt euch entgegen. Irgendwo tief im Dunkel kaut etwas Großes.',notes:'Drei Wege: am Oger vorbei schleichen (SG 14), ihn füttern, oder der überflutete Gang.',enc:[{c:'oger',n:1}],handouts:['e13'],links:['e3','e7'],state:''},
+        {id:'b4',title:'Brücke über die Glut',type:'combat',min:40,map:'lava',dark:false,weather:'embers',music:'Glut und Grollen',read:'Vor euch spannt sich ein schmaler Steinbogen über einen Strom aus flüssigem Feuer.',notes:'Brücke trägt zwei Personen. Bei drei: SG 12 Geschicklichkeit oder 2W6 Feuerschaden und Sturz an den Rand.',enc:[{c:'magmin',n:3},{c:'hobgoblin',n:2}],handouts:[],links:['e14'],state:''},
+        {id:'b5',title:'Das Tor von Kharn-Dul',type:'story',min:15,map:'lava',dark:true,weather:'',music:'Glut und Grollen',read:'In den Fels ist ein Tor aus schwarzem Eisen eingelassen. In seiner Mitte: eine Vertiefung in Form eines Rings.',notes:'Cliffhanger. Wenn die Zeit knapp wird, hier enden.',enc:[],handouts:[],links:['e14','e12'],state:''},
+      ],
+      secrets:[
+        {id:'x1',text:'Die Goblins werden in Silber aus der Stadt bezahlt.',imp:true,rev:false,src:['b1','e2','e16'],from:'s3'},
+        {id:'x2',text:'Die Vogtin hat die Minenkarte selbst verkauft.',imp:true,rev:false,src:['e13'],from:''},
+        {id:'x3',text:'Das Flammenzeichen ist ein Zwergensiegel, kein Kultsymbol.',imp:false,rev:false,src:['e4','b5'],from:'s3'},
+        {id:'x4',text:'Gruhl wird nur durch Hunger gehalten. Essen besänftigt ihn.',imp:false,rev:false,src:['e2','b3'],from:''},
+        {id:'x5',text:'Unter dem Lavafeld liegt die Zwergenschmiede Kharn-Dul.',imp:true,rev:false,src:['e13','e4','b5'],from:''},
+        {id:'x6',text:'Der Graufluss führt seit einem Monat warmes Wasser.',imp:false,rev:false,src:['e5'],from:''},
+        {id:'x7',text:'Kaels Bruder Joren trug denselben Siegelring.',imp:true,rev:false,src:['e2','b5'],from:''},
+        {id:'x8',text:'Die Brücke trägt nur zwei Personen gleichzeitig.',imp:false,rev:false,src:['e13','b4'],from:''},
+      ],
+      loot:[{id:'l1',name:'Brief mit Silbersiegel',val:0,given:false},{id:'l2',name:'Beutel der Goblins',val:65,given:false},{id:'l3',name:'Trank der Feuerresistenz',val:0,given:false},{id:'l4',name:'Glut-Erz (3 Brocken)',val:90,given:false}]},
+    {id:'s5',no:5,title:'Noch ohne Titel',date:'2027-01-09',day:DAY0+14,status:'entwurf',xp:0,recap:'',pcCheck:false,notes:'',beats:[],secrets:[],loot:[]},
+  ],
+};
+// ---------- Zustand ----------
+const S={ws:'camp',tab:'session',sid:'s4',sel:{k:'beat',id:'b1'},etype:'npc',eid:'e1',q:'',play:{bid:'b1',tv:{k:'idle'},init:null,log:[]},dlg:null};
+const R={}; // id -> Objekt, für Bindungen
+function reindex(){for(const k in R)delete R[k];const put=o=>R[o.id]=o;D.ents.forEach(put);D.quests.forEach(put);D.fronts.forEach(put);D.sessions.forEach(s=>{put(s);s.beats.forEach(put);s.secrets.forEach(put);s.loot.forEach(put)});R.D=D;R.S=S}
+const ses=()=>R[S.sid];
+const nextSession=s=>D.sessions.find(x=>x.no===s.no+1);
+const activeSession=()=>D.sessions.find(s=>s.status!=='gespielt');
+
+// ---------- Regeln ----------
+const BUDGET={low:[50,100,150,250,500],mod:[75,150,225,375,750],high:[100,200,400,500,1100]};
+function budget(){const b={low:0,mod:0,high:0};D.party.forEach(p=>{const i=Math.min(p.lv,5)-1;b.low+=BUDGET.low[i];b.mod+=BUDGET.mod[i];b.high+=BUDGET.high[i]});return b}
+const encXp=b=>b.enc.reduce((a,e)=>a+CREATURES[e.c].xp*e.n,0);
+function diff(b){const xp=encXp(b),B=budget();if(!xp)return null;const l=xp<=B.low?['leicht','ok']:xp<=B.mod?['mittel','warn']:xp<=B.high?['schwer','crit']:['über dem Budget','crit'];return {xp,l:l[0],cls:l[1],pct:Math.min(100,xp/B.high*100),B}}
+function prep(s){return [
+  ['Charaktere',!!s.pcCheck,'Haken von Hand: Ziele und Hintergründe der Gruppe durchgesehen'],
+  ['Starker Einstieg',!!(s.beats[0]&&s.beats[0].read),'Die erste Szene hat einen Vorlesetext'],
+  ['Szenen',s.beats.length>=3,'Mindestens drei Szenen im Ablauf'],
+  ['Geheimnisse',s.secrets.length>=5,s.secrets.length+' von 10 notiert, ab 5 gilt der Schritt als erledigt'],
+  ['Orte',s.beats.some(b=>b.map),'Mindestens eine Szene hat eine Karte'],
+  ['NSCs',s.beats.some(b=>b.links.some(l=>R[l]&&R[l].type==='npc')),'Mindestens ein NSC ist verknüpft'],
+  ['Monster',s.beats.some(b=>b.enc.length),'Mindestens eine Begegnung ist bestückt'],
+  ['Belohnungen',s.loot.length>0,'Mindestens ein Schatz ist eingeplant']]}
+
+// ---------- Oberfläche ----------
+const TABS=[['overview','Übersicht'],['session','Session planen'],['world','Welt'],['quests','Quests'],['time','Zeit & Fronten'],['concept','Konzept']];
+const HINTS={
+  overview:'Der Stand der Kampagne auf einen Blick. Jede Kachel führt per Klick an die Stelle, an der du weiterarbeitest.',
+  session:'Wähle links eine Session. Szenen im Ablauf anklicken, mit dem Griff verschieben, rechts ausfüllen. Die acht Vorbereitungsschritte haken sich selbst ab. Danach oben „Session spielen“.',
+  world:'Typisierte Einträge statt leerer Wiki-Seiten. Der violette Block bleibt beim Spielleiter. Verknüpfungen führen in beide Richtungen, „Kommt vor in“ entsteht von selbst.',
+  quests:'Karten per Pfeil in die nächste Spalte schieben, Ziele abhaken. „Questtafel auf TV“ zeigt den Spielern nur aktive Quests und ihre Ziele.',
+  time:'Uhren anklicken, um eine Bedrohung voranzutreiben. Der Kalender zählt Spielwelt-Tage und rückt beim Abschließen einer Session vor.',
+  concept:'Was der Arbeitsbereich braucht, woher die Ideen stammen und was am Datenmodell dazukommt.',
+  play:'So kommt die Planung am Tisch an: Szene links wählen (Vorschau nur für dich), dann „Auf TV zeigen“. Geheimnisse rechts abhaken, Kampf starten, am Ende „Session abschließen“.'};
+
+function render(){
+  reindex();
+  const sc={};document.querySelectorAll('[data-sc]').forEach(e=>sc[e.dataset.sc]=e.scrollTop);
+  const camp=S.ws==='camp', s=ses(), tv=S.play.tv;
+  const tvLabel={idle:'Wartebild',map:'Karte',handout:'Handout',quests:'Questtafel',recap:'Rückblick',black:'Schwarz'}[tv.k];
+  let tools='';
+  const g=(l,b)=>`<div class="grp"><div>${b}</div><span>${l}</span></div>`;
+  const bt=(a,i,l,cls='',extra='')=>`<button class="btn ${cls}" data-a="${a}" ${extra}>${ic(i)}${l}</button>`;
+  if(camp){
+    if(S.tab==='session')tools=g('Neu',bt('newSession','cal','Session')+bt('newBeat','map','Szene','','data-v="explore"')+bt('newBeat','sword','Begegnung','','data-v="combat"')+bt('newBeat','chat','Gespräch','','data-v="social"'))+g('Vorlage',bt('template','list','Fünf-Raum-Dungeon'))+g('Spielen',bt('playSession','play','Session spielen','acc',s.status==='gespielt'?'disabled':''));
+    else if(S.tab==='world')tools=g('Neu',Object.entries(ETYPES).map(([k,v])=>bt('newEnt',v.i,v.one,'',`data-v="${k}"`)).join(''));
+    else if(S.tab==='quests')tools=g('Neu',bt('newQuest','flag','Quest'))+g('Spieleranzeige',bt('tvQuests','tv','Questtafel auf TV'));
+    else if(S.tab==='time')tools=g('Kalender',bt('dayPlus','cal','Einen Tag weiter')+bt('dayPlus','moon','Lange Rast','','data-v="1"'))+g('Neu',bt('newFront','clock','Front'));
+    else tools=g('Spielen',bt('playSession','play','Nächste Session spielen','acc'));
+  }else{
+    tools=g('Spieleranzeige',bt('tvQuests','tv','Questtafel')+bt('tvRecap','scroll','Rückblick')+bt('tvBlack','moon','Schwarz'))+g('Session',bt('endSession','check','Session abschließen','acc')+bt('toPlan','arrow','Zur Planung'));
+  }
+  const a=activeSession();
+  document.getElementById('app').innerHTML=`
+  <div class="title"><b>Dungeon Copilot</b><span class="doc">${h(D.name)}</span><span class="pill ok">${ic('check',12)}gespeichert</span><span class="sp"></span>
+    <span class="pill acc">${ic('cal',12)}${fmtDay(D.day)}</span><span class="pill ${tv.k==='idle'||tv.k==='black'?'':'on'}">${ic('tv',12)}TV: ${tvLabel}</span><span class="pill">Demo, Daten nur im Browser</span></div>
+  <div class="ribbon"><div class="wsrow" role="tablist">
+    <button class="ws ${camp?'':'sel'}" data-a="ws" data-v="play">${ic('play')} Spiel leiten</button>
+    <button class="ws ${camp?'sel':''}" data-a="ws" data-v="camp">${ic('flag')} Kampagnen</button>
+    ${['Karten','Assets','Kreaturen','Spieler','Kompendium'].map(n=>`<button class="ws" disabled title="In der Demo nicht enthalten">${n}</button>`).join('')}
+    <span class="sep"></span>
+    ${camp?TABS.map(([k,l])=>`<button class="tab ${S.tab===k?'sel':''}" data-a="tab" data-v="${k}">${l}</button>`).join(''):`<button class="tab sel">Am Tisch: ${h(a?a.title:'keine offene Session')}</button>`}
+  </div><div class="tools">${tools}</div></div>
+  <div class="hint">${ic('info')}<span>${HINTS[camp?S.tab:'play']}</span></div>
+  ${camp?({overview:vOverview,session:vSession,world:vWorld,quests:vQuests,time:vTime,concept:vConcept})[S.tab]():vPlay()}
+  <div class="status"><span>${D.sessions.length} Sessions, ${D.sessions.filter(x=>x.status==='gespielt').length} gespielt</span><span>${D.ents.length} Einträge</span><span>${D.quests.filter(q=>q.st==='aktiv').length} aktive Quests</span><span>Gruppe: 4 SC, Stufe 3</span><span>Regelwerk D&amp;D 2024</span></div>`;
+  document.querySelectorAll('[data-sc]').forEach(e=>{if(sc[e.dataset.sc])e.scrollTop=sc[e.dataset.sc]});
+  const m=document.getElementById('modal');m.className=S.dlg?'open':'';m.innerHTML=S.dlg?vDialog():'';
+}
+const pane=(title,icon,body,cls='',key='')=>`<section class="pane ${cls}"><div class="ph">${ic(icon,13)}${title}</div><div class="pb" data-sc="${key||title}">${body}</div></section>`;
+const entChip=(id,rm='')=>{const e=R[id];if(!e)return'';const t=ETYPES[e.type];return `<span class="chip" data-a="goEnt" data-id="${id}" title="${t?t.one:'Szene'} öffnen">${ic(t?t.i:'map',12)}${h(e.name||e.title)}${rm?`<span class="iconbtn" data-a="unlink" data-id="${rm}" data-v="${id}" title="Verknüpfung lösen">${ic('x',11)}</span>`:''}</span>`};
+const stPill=s=>s.status==='gespielt'?'<span class="pill ok">gespielt</span>':s.status==='geplant'?'<span class="pill acc">geplant</span>':'<span class="pill">Entwurf</span>';
+const dateDe=d=>d?d.split('-').reverse().join('.'):'';
+function clock(f,click=true){let o='<div class="clock" title="'+f.fill+' von '+f.size+'">';for(let i=1;i<=f.size;i++)o+=`<button class="${i<=f.fill?'f':''}" ${click?`data-a="clock" data-id="${f.id}" data-v="${i}"`:'disabled'} aria-label="Segment ${i}"></button>`;return o+'</div>'}
+function prepBar(s){const p=prep(s),n=p.filter(x=>x[1]).length;return {n,html:`<div class="steps">${p.map((x,i)=>i===0?`<button class="step ${x[1]?'ok':''}" data-a="pcCheck" title="${x[2]}">${ic(x[1]?'check':'x',12)}${x[0]}</button>`:`<span class="step ${x[1]?'ok':''}" title="${x[2]}">${ic(x[1]?'check':'x',12)}${x[0]}</span>`).join('')}</div>`}}
+
+// ---------- Übersicht ----------
+function vOverview(){
+  const a=activeSession(), last=[...D.sessions].reverse().find(s=>s.status==='gespielt');
+  const open=D.sessions.flatMap(s=>s.status==='gespielt'?[]:s.secrets.filter(x=>!x.rev));
+  const days=a?Math.round((new Date(a.date)-new Date('2026-12-07'))/864e5):0;
+  return `<div class="dock c1"><section class="pane mid"><div class="pb" data-sc="ov"><div class="row"><h2>${h(D.name)}</h2><span class="sp"></span><span class="dim">${fmtDay(D.day)}</span></div><div class="cards">
+  ${a?`<div class="card"><h3>${ic('cal')}Nächste Session<span class="sp"></span>${stPill(a)}</h3><b style="font:600 17px var(--head)">${a.no}. ${h(a.title)}</b><span class="dim">${dateDe(a.date)}, in ${days} Tagen. ${a.beats.length} Szenen, ${a.beats.reduce((x,b)=>x+ +b.min,0)} von ${D.evening} Minuten verplant.</span><div class="row"><div class="meter ${prepBar(a).n===8?'ok':''}" style="flex:1"><i style="width:${prepBar(a).n/8*100}%"></i></div><span class="small">${prepBar(a).n}/8 vorbereitet</span></div><div class="row"><button class="btn" data-a="goSession" data-id="${a.id}">${ic('arrow')}Weiter planen</button><button class="btn acc" data-a="playSession">${ic('play')}Spielen</button></div></div>`:''}
+  <div class="card"><h3>${ic('user')}Gruppe</h3>${D.party.map(p=>`<div class="row" style="align-items:flex-start;flex-wrap:nowrap"><span style="width:12px;height:12px;border-radius:50%;background:${p.c};margin-top:4px;flex:none"></span><div><b>${p.n}</b> <span class="dim small">${p.k} ${p.lv}, pass. Wahrnehmung ${p.pw}</span><div class="small dim">${h(p.hook)}</div></div></div>`).join('')}</div>
+  <div class="card"><h3>${ic('flag')}Offene Fäden</h3>${D.quests.filter(q=>q.st!=='erledigt').map(q=>`<button class="it" data-a="tab" data-v="quests"><span class="t">${h(q.name)}<small>${q.obj.filter(o=>o.d).length}/${q.obj.length} Ziele</small></span>${q.st==='aktiv'?'<span class="pill acc">aktiv</span>':'<span class="pill">Gerücht</span>'}</button>`).join('')}</div>
+  <div class="card"><h3>${ic('clock')}Fronten</h3>${D.fronts.map(f=>`<div><div class="row"><b>${h(f.name)}</b></div>${clock(f)}<div class="small dim">Als Nächstes: ${h((f.omens.find(o=>o.at>f.fill)||{t:'Ziel erreicht'}).t)}</div></div>`).join('')}</div>
+  <div class="card"><h3>${ic('key')}Geheimnisse</h3><div style="font:600 28px var(--head)">${open.length}</div><span class="dim">noch nicht aufgedeckt. ${open.filter(x=>x.imp&&x.src.length<3).length} wichtige haben weniger als drei Quellen.</span><button class="btn" data-a="goSession" data-id="${a?a.id:'s4'}">${ic('arrow')}Ansehen</button></div>
+  ${last?`<div class="card"><h3>${ic('scroll')}Zuletzt: Session ${last.no}</h3><b>${h(last.title)}</b><span class="dim">${h(last.recap)}</span><button class="btn" data-a="goSession" data-id="${last.id}">${ic('arrow')}Rückblick öffnen</button></div>`:''}
+  </div></div></section></div>`}
+
+// ---------- Session planen ----------
+function vSession(){
+  const s=ses();
+  const grp=(l,f)=>{const L=D.sessions.filter(f);return L.length?`<h3>${l}</h3><div class="list">${L.map(x=>`<button class="it ${x.id===S.sid?'sel':''}" data-a="goSession" data-id="${x.id}"><span class="faint">${x.no}</span><span class="t">${h(x.title)}<small>${dateDe(x.date)} · ${fmtDay(x.day)}</small></span>${x.status==='geplant'?`<span class="small dim">${prepBar(x).n}/8</span>`:''}</button>`).join('')}</div>`:''};
+  const left=grp('Geplant',x=>x.status!=='gespielt')+grp('Gespielt',x=>x.status==='gespielt')+`<button class="btn" data-a="newSession">${ic('plus')}Neue Session</button>`;
+  if(s.status==='gespielt')return `<div class="dock c3">${pane('Sessions','cal',left)}<section class="pane mid"><div class="pb" data-sc="sm"><div class="row"><h2>${s.no}. ${h(s.title)}</h2>${stPill(s)}</div><span class="dim">${dateDe(s.date)} · Spielwelt: ${fmtDay(s.day)} · ${s.xp} EP</span>
+    <div class="sec"><h3>Zusammenfassung</h3><textarea data-b="${s.id}.recap" rows="5" id="recap-${s.id}">${h(s.recap)}</textarea><div class="row"><button class="btn" data-a="tvRecapOf" data-id="${s.id}">${ic('tv')}Als „Was bisher geschah“ auf TV</button></div></div>
+    ${s.beats.length?`<div class="sec"><h3>Gespielte Szenen</h3>${s.beats.map(b=>`<div class="row">${ic(TYPES[b.type].i)}${h(b.title)}</div>`).join('')}</div>`:''}
+    ${s.secrets.length?`<div class="sec"><h3>Aufgedeckt</h3>${s.secrets.filter(x=>x.rev).map(x=>`<div class="row">${ic('key')}${h(x.text)}</div>`).join('')||'<span class="dim">Nichts.</span>'}</div>`:''}
+    </div></section>${pane('Eigenschaften','list','<span class="dim">Gespielte Sessions sind ein Protokoll: Zusammenfassung, aufgedeckte Geheimnisse, Erfahrungspunkte und Beute bleiben nachlesbar.</span>')}</div>`;
+  const p=prepBar(s), mins=s.beats.reduce((a,b)=>a+ +b.min,0), over=mins>D.evening;
+  const beats=s.beats.map((b,i)=>{const d=diff(b);return `<div class="beat ${b.type} ${S.sel.id===b.id?'sel':''}" draggable="true" data-a="sel" data-k="beat" data-id="${b.id}" data-drag="${i}">
+    <span class="grip" title="Ziehen zum Umsortieren">${ic('grip')}</span><span class="no">${i+1}</span>
+    <div><div class="tt">${ic(TYPES[b.type].i)} ${h(b.title)}${i===0?' <span class="pill acc">Einstieg</span>':''}</div><div class="meta">
+      <span class="chip">${ic('clock',12)}${b.min} min</span>${b.map?`<span class="chip">${ic('map',12)}${MAPS[b.map].n}</span>`:''}${d?`<span class="chip" style="color:var(--${d.cls})">${ic('sword',12)}${d.l}, ${d.xp} EP</span>`:''}${b.music?`<span class="chip">${ic('music',12)}${h(b.music)}</span>`:''}${b.handouts.length?`<span class="chip">${ic('scroll',12)}${b.handouts.length} Handout</span>`:''}${b.dark?`<span class="chip">${ic('moon',12)}dunkel</span>`:''}</div></div>
+    <span class="row" style="gap:0;flex-wrap:nowrap"><button class="iconbtn" data-a="move" data-id="${b.id}" data-v="-1" title="Nach oben">${ic('up')}</button><button class="iconbtn" data-a="move" data-id="${b.id}" data-v="1" title="Nach unten">${ic('down')}</button><button class="iconbtn" data-a="delBeat" data-id="${b.id}" title="Szene löschen">${ic('trash')}</button></span></div>`}).join('');
+  const secrets=s.secrets.map(x=>{const w=x.imp&&x.src.length<3;return `<div class="secret ${x.rev?'rev':''} ${S.sel.id===x.id?'sel':''}" data-a="sel" data-k="secret" data-id="${x.id}">
+    <span style="color:var(--${x.imp?'accent':'faint'})">${ic(x.imp?'star':'key')}</span><div><span class="tx">${h(x.text)}</span><div class="chips" style="margin-top:3px"><span class="chip" style="${w?'color:var(--warn);border-color:var(--warn)':''}" title="${w?'Wichtige Erkenntnisse brauchen drei Wege, auf denen die Gruppe sie finden kann.':'Stellen, an denen die Gruppe das erfahren kann'}">${x.src.length} ${x.src.length===1?'Quelle':'Quellen'}${w?', zu wenig':''}</span>${x.from?`<span class="chip">übernommen aus Session ${R[x.from].no}</span>`:''}</div></div>
+    <button class="iconbtn" data-a="delSecret" data-id="${x.id}" title="Löschen">${ic('trash')}</button></div>`}).join('');
+  const npcs=[...new Set(s.beats.flatMap(b=>b.links))].filter(id=>R[id]);
+  const mid=`<div class="row" style="flex-wrap:nowrap"><span class="faint" style="font:600 22px var(--head)">${s.no}.</span><input class="big" type="text" id="st" data-b="${s.id}.title" value="${h(s.title)}" aria-label="Titel der Session">${stPill(s)}</div>
+  <div class="row"><label class="f" style="width:150px">Spieltermin<input type="date" id="sd" data-b="${s.id}.date" value="${s.date}"></label><label class="f" style="width:190px">Datum in der Spielwelt<input type="text" id="sw" value="${fmtDay(s.day)}" disabled></label><div style="flex:1;min-width:220px" class="sec"><div class="row small dim"><span>Vorbereitung ${p.n} von 8</span><span class="sp"></span><span style="color:var(--${over?'crit':'dim'})">${mins} von ${D.evening} min verplant</span></div><div class="meter ${over?'crit':''}"><i style="width:${Math.min(100,mins/D.evening*100)}%"></i></div></div></div>
+  ${p.html}
+  <div class="sec"><h3>${ic('list')}Ablauf<span class="n">${s.beats.length} Szenen</span><span class="sp"></span><button class="btn sm" data-a="newBeat" data-v="explore">${ic('plus',12)}Szene</button></h3>${beats||'<span class="dim">Noch keine Szenen. Lege oben im Ribbon eine an oder nimm die Vorlage.</span>'}</div>
+  <div class="sec"><h3>${ic('key')}Geheimnisse und Hinweise<span class="n">${s.secrets.length} von 10</span></h3>${secrets}<div class="row" style="flex-wrap:nowrap"><input type="text" id="newsecret" placeholder="Neues Geheimnis, mit Enter anlegen" data-enter="addSecret"><button class="btn" data-a="addSecret">${ic('plus')}</button></div></div>
+  <div class="g2"><div class="sec"><h3>${ic('user')}Wer und was vorkommt</h3><div class="chips">${npcs.map(id=>entChip(id)).join('')||'<span class="dim">Ergibt sich aus den Verknüpfungen der Szenen.</span>'}</div></div>
+  <div class="sec"><h3>${ic('gem')}Schätze und Belohnungen<span class="n">${s.loot.reduce((a,l)=>a+ +l.val,0)} GM</span></h3>${s.loot.map(l=>`<div class="row" style="flex-wrap:nowrap">${ic('gem')}<span class="sp">${h(l.name)}</span><span class="dim small">${l.val?l.val+' GM':''}</span><button class="iconbtn" data-a="delLoot" data-id="${l.id}" title="Löschen">${ic('trash')}</button></div>`).join('')}<div class="row" style="flex-wrap:nowrap"><input type="text" id="newloot" placeholder="Schatz, mit Enter anlegen" data-enter="addLoot"><button class="btn" data-a="addLoot">${ic('plus')}</button></div></div></div>
+  <div class="sec"><h3>Notizen für mich</h3><textarea id="sn" data-b="${s.id}.notes">${h(s.notes)}</textarea></div>`;
+  return `<div class="dock c3">${pane('Sessions','cal',left)}<section class="pane mid"><div class="pb" data-sc="sm">${mid}</div></section>${pane('Eigenschaften','list',vProps(s),'','props')}</div>`}
+
+function linkSelect(id,field,types,label){const cur=R[id][field];const opts=D.ents.filter(e=>types.includes(e.type)&&!cur.includes(e.id));return `<select data-add="${id}.${field}" id="add-${id}-${field}" aria-label="${label}" style="width:auto;max-width:150px"><option value="">+ ${label}</option>${opts.map(e=>`<option value="${e.id}">${h(e.name)}</option>`).join('')}</select>`}
+function vProps(s){
+  const o=R[S.sel.id];
+  if(!o||!(s.beats.includes(o)||s.secrets.includes(o)))return '<span class="dim">Wähle eine Szene oder ein Geheimnis.</span>';
+  if(S.sel.k==='secret'){const all=[...s.beats.map(b=>[b.id,b.title,'map']),...D.ents.filter(e=>e.type!=='fraktion').map(e=>[e.id,e.name,ETYPES[e.type].i])];
+    return `<h3>${ic('key')}Geheimnis</h3><label class="f">Text<textarea id="xt" data-b="${o.id}.text">${h(o.text)}</textarea></label><label class="c"><input type="checkbox" id="xi" data-b="${o.id}.imp" ${o.imp?'checked':''}>Wichtig für die Handlung</label>
+    <div class="gm"><span class="tag">Drei-Hinweise-Regel</span><div class="small">Was die Gruppe unbedingt erfahren muss, sollte an mindestens drei Stellen zu finden sein. Das Geheimnis hängt an keinem festen Ort: Du gibst es dort heraus, wo es am Tisch passt.</div></div>
+    <h3>Mögliche Quellen<span class="n">${o.src.length}</span></h3><div class="list">${all.map(([id,n,i])=>`<label class="c small"><input type="checkbox" data-src="${o.id}" value="${id}" ${o.src.includes(id)?'checked':''}>${ic(i,12)}${h(n)}</label>`).join('')}</div>`}
+  const d=diff(o), B=budget();
+  return `<h3>${ic(TYPES[o.type].i)}Szene</h3>
+  <label class="f">Titel<input type="text" id="bt" data-b="${o.id}.title" value="${h(o.title)}"></label>
+  <div class="g2"><label class="f">Art<select id="bty" data-b="${o.id}.type">${Object.entries(TYPES).map(([k,v])=>`<option value="${k}" ${o.type===k?'selected':''}>${v.l}</option>`).join('')}</select></label><label class="f">Dauer in Minuten<input type="number" id="bm" min="5" step="5" data-b="${o.id}.min" value="${o.min}"></label></div>
+  <h3>${ic('tv')}Was der TV zeigt</h3>
+  <label class="f">Karte<select id="bmap" data-b="${o.id}.map"><option value="">keine, nur Erzählung</option>${Object.entries(MAPS).map(([k,v])=>`<option value="${k}" ${o.map===k?'selected':''}>${v.n}</option>`).join('')}</select></label>
+  ${o.map?`<div class="map" style="background:${MAPS[o.map].css}">${o.dark?'<div class="fog"></div>':''}</div>`:''}
+  <div class="g2"><label class="f">Wetter<select id="bw" data-b="${o.id}.weather">${Object.entries(WEATHER).map(([k,v])=>`<option value="${k}" ${o.weather===k?'selected':''}>${v}</option>`).join('')}</select></label><label class="f">Musik<select id="bmu" data-b="${o.id}.music">${MUSIC.map(m=>`<option value="${h(m)}" ${o.music===m?'selected':''}>${m||'keine'}</option>`).join('')}</select></label></div>
+  <label class="c"><input type="checkbox" id="bd" data-b="${o.id}.dark" ${o.dark?'checked':''}>Dunkle Szene (Sicht nur mit Licht oder Dunkelsicht)</label>
+  <label class="f">Vorlesetext<textarea id="br" data-b="${o.id}.read" placeholder="Was die Gruppe sieht, hört, riecht">${h(o.read)}</textarea></label>
+  <label class="f">Notizen, nur für dich<textarea id="bn" data-b="${o.id}.notes" placeholder="Proben, Auswege, was passiert, wenn …">${h(o.notes)}</textarea></label>
+  <h3>${ic('sword')}Begegnung</h3>
+  ${o.enc.map((e,i)=>`<div class="row" style="flex-wrap:nowrap"><span class="sp">${CREATURES[e.c].n} <span class="faint small">HG ${CREATURES[e.c].cr}</span></span><button class="btn sm" data-a="encN" data-id="${o.id}" data-i="${i}" data-v="-1" aria-label="weniger">−</button><b>${e.n}</b><button class="btn sm" data-a="encN" data-id="${o.id}" data-i="${i}" data-v="1" aria-label="mehr">+</button></div>`).join('')}
+  <select data-enc="${o.id}" id="addenc" aria-label="Kreatur hinzufügen"><option value="">+ Kreatur aus dem Bestiarium</option>${Object.entries(CREATURES).map(([k,v])=>`<option value="${k}">${v.n} (HG ${v.cr}, ${v.xp} EP)</option>`).join('')}</select>
+  ${d?`<div class="meter ${d.cls}"><i style="width:${d.pct}%"></i></div><div class="small dim"><b style="color:var(--${d.cls})">${d.l}</b>: ${d.xp} EP. Budget der Gruppe: leicht ${B.low}, mittel ${B.mod}, schwer ${B.high}.</div>`:'<span class="small dim">Ohne Kreaturen ist die Szene kampflos.</span>'}
+  <h3>${ic('scroll')}Handouts</h3><div class="chips">${o.handouts.map(id=>entChip(id,o.id+'.handouts')).join('')}${linkSelect(o.id,'handouts',['handout'],'Handout')}</div>
+  <h3>${ic('user')}Verknüpft mit</h3><div class="chips">${o.links.map(id=>entChip(id,o.id+'.links')).join('')}${linkSelect(o.id,'links',['npc','ort','fraktion','item'],'Eintrag')}</div>
+  ${s.secrets.some(x=>x.src.includes(o.id))?`<h3>${ic('key')}Hier auffindbar</h3>${s.secrets.filter(x=>x.src.includes(o.id)).map(x=>`<div class="small dim">${h(x.text)}</div>`).join('')}`:''}`}
+
+// ---------- Welt ----------
+function mentions(id){const out=[];D.sessions.forEach(s=>{if(s.beats.some(b=>b.links.includes(id)||b.handouts.includes(id))||s.secrets.some(x=>x.src.includes(id)))out.push(s)});return out}
+function vWorld(){
+  const q=S.q.toLowerCase(), L=D.ents.filter(e=>e.type===S.etype&&(!q||(e.name+e.sum+e.tags).toLowerCase().includes(q))), e=R[S.eid];
+  const left=`<div class="list">${Object.entries(ETYPES).map(([k,v])=>`<button class="it ${S.etype===k?'sel':''}" data-a="etype" data-v="${k}">${ic(v.i)}<span class="t">${v.l}</span><span class="faint">${D.ents.filter(x=>x.type===k).length}</span></button>`).join('')}</div>`;
+  const mid=`<div class="row" style="flex-wrap:nowrap"><h2>${ETYPES[S.etype].l}</h2><span class="sp"></span><input type="text" id="wq" placeholder="Suchen" value="${h(S.q)}" data-q style="max-width:220px"></div>
+  <div class="cards">${L.map(x=>`<div class="card" style="cursor:pointer;${x.id===S.eid?'border-color:var(--accent)':''}" data-a="selEnt" data-id="${x.id}"><div class="row" style="flex-wrap:nowrap">${ic(ETYPES[x.type].i)}<b class="sp">${h(x.name)}</b>${x.known?`<span class="pill ok" title="Den Spielern bekannt">${ic('eye',12)}bekannt</span>`:'<span class="pill arc" title="Nur für dich">geheim</span>'}</div><span class="dim small">${h(x.sum)}</span><span class="faint small">${h(x.tags)}</span></div>`).join('')||'<span class="dim">Keine Treffer.</span>'}</div>`;
+  let right='<span class="dim">Wähle einen Eintrag.</span>';
+  if(e){const back=D.ents.filter(x=>x.links.includes(e.id)&&!e.links.includes(x.id)), m=mentions(e.id);
+    right=`<label class="f">Name<input type="text" id="en" data-b="${e.id}.name" value="${h(e.name)}"></label>
+    <label class="f">${e.type==='handout'?'Text, den die Spieler lesen':'Was die Gruppe wissen darf'}<textarea id="es" data-b="${e.id}.sum" rows="4">${h(e.sum)}</textarea></label>
+    <div class="gm"><span class="tag">Nur Spielleiter</span><textarea id="eg" data-b="${e.id}.secret" placeholder="Wahrheit, Motiv, Schwäche" style="margin-top:4px">${h(e.secret)}</textarea></div>
+    <label class="f">Schlagworte<input type="text" id="et" data-b="${e.id}.tags" value="${h(e.tags)}"></label>
+    <label class="c"><input type="checkbox" id="ek" data-b="${e.id}.known" ${e.known?'checked':''}>Den Spielern bekannt</label>
+    ${e.type==='handout'?`<button class="btn" data-a="tvHandout" data-id="${e.id}">${ic('tv')}Auf TV zeigen</button>`:''}
+    ${e.type==='npc'?`<button class="btn" disabled title="In der App: öffnet den Wertekasten im Bestiarium">${ic('book')}Wertekasten im Bestiarium</button>`:''}
+    <h3>Verknüpft mit</h3><div class="chips">${e.links.map(id=>entChip(id,e.id+'.links')).join('')}${back.map(x=>entChip(x.id)).join('')}${linkSelect(e.id,'links',Object.keys(ETYPES),'Eintrag')}</div>
+    <h3>Kommt vor in</h3>${m.map(s=>`<button class="it" data-a="goSession" data-id="${s.id}">${ic('cal')}<span class="t">Session ${s.no}: ${h(s.title)}</span></button>`).join('')||'<span class="dim small">Noch in keiner Session.</span>'}
+    ${D.quests.filter(x=>x.giver===e.id).map(x=>`<button class="it" data-a="tab" data-v="quests">${ic('flag')}<span class="t">Quest: ${h(x.name)}</span></button>`).join('')}
+    <button class="btn ghost" data-a="delEnt" data-id="${e.id}">${ic('trash')}Eintrag löschen</button>`}
+  return `<div class="dock c3">${pane('Kategorien','list',left)}<section class="pane mid"><div class="pb" data-sc="wm">${mid}</div></section>${pane(e?ETYPES[e.type].one:'Eintrag','list',right,'','ent')}</div>`}
+
+// ---------- Quests ----------
+function vQuests(){
+  const cols=[['geruecht','Gerüchte und Aufhänger'],['aktiv','Aktiv'],['erledigt','Erledigt']];
+  return `<div class="dock c1"><section class="pane mid"><div class="pb" data-sc="qm"><div class="board">${cols.map(([k,l],ci)=>`<div class="col"><h3>${l}<span class="n">${D.quests.filter(q=>q.st===k).length}</span></h3>${D.quests.filter(q=>q.st===k).map(q=>`<div class="card">
+    <input type="text" id="qn-${q.id}" data-b="${q.id}.name" value="${h(q.name)}" style="font-weight:600" aria-label="Name der Quest">
+    <textarea id="qt-${q.id}" data-b="${q.id}.text" placeholder="Worum geht es?" style="min-height:40px">${h(q.text)}</textarea>
+    ${q.obj.map((o,i)=>`<label class="c small"><input type="checkbox" data-obj="${q.id}" value="${i}" ${o.d?'checked':''}><span style="${o.d?'text-decoration:line-through;color:var(--faint)':''}">${h(o.t)}</span></label>`).join('')}
+    <input type="text" id="qo-${q.id}" placeholder="Ziel hinzufügen, Enter" data-enter="addObj" data-id="${q.id}" class="small">
+    <div class="chips">${q.giver?entChip(q.giver):''}${q.reward?`<span class="chip">${ic('gem',12)}${h(q.reward)}</span>`:''}</div>
+    <div class="row">${ci>0?`<button class="btn sm" data-a="qMove" data-id="${q.id}" data-v="${cols[ci-1][0]}">← ${cols[ci-1][1].split(' ')[0]}</button>`:''}<span class="sp"></span>${ci<2?`<button class="btn sm" data-a="qMove" data-id="${q.id}" data-v="${cols[ci+1][0]}">${cols[ci+1][1]} →</button>`:''}</div></div>`).join('')}</div>`).join('')}</div></div></section></div>`}
+
+// ---------- Zeit & Fronten ----------
+function vTime(){
+  const m0=Math.floor(D.day/30)*30;
+  let cal='';for(let i=0;i<30;i++){const d=m0+i;const ss=D.sessions.filter(s=>s.day===d),ev=D.events.filter(e=>e.day===d);cal+=`<div class="day ${d===D.day?'today':''}" title="${[...ss.map(s=>'Session '+s.no+': '+s.title),...ev.map(e=>e.t)].join(' · ')}">${i+1}${ss.map(()=>'<i class="s"></i>').join('')}${ev.map(()=>'<i></i>').join('')}</div>`}
+  const tl=[...D.sessions.map(s=>({d:s.day,h:`<div><b>Session ${s.no}: ${h(s.title)}</b> ${stPill(s)}<div class="small dim">${fmtDay(s.day)} · gespielt am ${dateDe(s.date)}</div>${s.recap?`<div class="small">${h(s.recap)}</div>`:''}</div>`})),...D.events.map(e=>({d:e.day,h:`<div class="ev"><b>${h(e.t)}</b><div class="small dim">${fmtDay(e.day)}</div></div>`}))].sort((a,b)=>a.d-b.d).map(x=>x.h).join('');
+  const fronts=D.fronts.map(f=>`<div class="card"><input type="text" id="fn-${f.id}" data-b="${f.id}.name" value="${h(f.name)}" style="font-weight:600" aria-label="Name der Front">${clock(f)}<div class="small dim">Ziel: ${h(f.goal)}</div>${f.omens.map(o=>`<div class="row small" style="flex-wrap:nowrap;color:var(--${o.at<=f.fill?'crit':'dim'})">${ic(o.at<=f.fill?'check':'clock',12)}<span>bei ${o.at}: ${h(o.t)}</span></div>`).join('')}</div>`).join('');
+  return `<div class="dock c2"><section class="pane mid"><div class="pb" data-sc="tm"><div class="row"><h2>${MONTHS[Math.floor(D.day/30)%12]} ${Math.floor(D.day/360)}</h2><span class="sp"></span><span class="small dim"><span style="color:var(--accent)">▬</span> Session <span style="color:var(--arcane)">▬</span> Ereignis</span></div><div class="calgrid">${cal}</div>
+  <div class="row" style="flex-wrap:nowrap"><input type="text" id="newevent" placeholder="Ereignis in 3 Tagen anlegen, Enter" data-enter="addEvent"><button class="btn" data-a="addEvent">${ic('plus')}</button></div>
+  <h3>Zeitleiste</h3><div class="tl">${tl}</div></div></section>${pane('Fronten und Uhren','clock',fronts+'<span class="small dim">Eine Front ist eine Bedrohung mit Ziel. Jedes gefüllte Segment löst ein Vorzeichen aus, das die Gruppe bemerken kann. Beim Abschließen einer Session fragt die App, welche Uhren weiterlaufen.</span>')}</div>`}
+
+// ---------- Konzept ----------
+function vConcept(){return `<div class="dock c1"><section class="pane mid"><div class="pb" data-sc="cm"><div class="prose"><h2>Was der Arbeitsbereich leisten muss</h2>
+<p>Heute kennt die App nur den Baum Kampagne › Session › Szene. Zum Planen fehlt alles, was zwischen den Karten passiert: der Ablauf eines Abends, die Figuren und Orte der Welt, offene Handlungsfäden, Geheimnisse und das, was nach dem Spielen übrig bleibt.</p>
+<p>Der Leitgedanke: Vorbereitung ist nur etwas wert, wenn sie am Tisch einen Klick entfernt ist. Deshalb erscheint der geplante Ablauf unter „Spiel leiten“ als Panel, und jede Szene bringt Karte, Licht, Wetter, Musik, Begegnung und Handouts mit.</p></div>
+<div style="overflow-x:auto"><table><tr><th>Baustein</th><th>Was er tut</th><th>Vorbild</th></tr>
+<tr><td><b>Ablaufplan</b></td><td>Geordnete Szenen mit Art, Dauer, Vorlesetext und Notizen. Zeitbudget für den Abend.</td><td>Fantasy Grounds (Story-Einträge als Kette), Alchemy (Szene bündelt Bild, Musik, Kampf)</td></tr>
+<tr><td><b>Acht Schritte</b></td><td>Fortschritt der Vorbereitung, aus dem Inhalt abgeleitet statt als Formular.</td><td>Lazy Dungeon Master (Sly Flourish)</td></tr>
+<tr><td><b>Geheimnisse</b></td><td>Pro Session, an keinen Ort gebunden. Aufgedeckt oder nicht. Offene wandern in die nächste Session.</td><td>Lazy DM, Drei-Hinweise-Regel (The Alexandrian)</td></tr>
+<tr><td><b>Begegnungen</b></td><td>Kreaturen aus dem Bestiarium, Schwierigkeit nach EP-Budget 2024. Ein Klick füllt die Initiative.</td><td>Fantasy Grounds Encounters, Monk’s Enhanced Journal</td></tr>
+<tr><td><b>Welt-Einträge</b></td><td>NSCs, Orte, Fraktionen, Gegenstände, Handouts. Wenige Felder, Verknüpfungen in beide Richtungen.</td><td>Kanka (Typen), LegendKeeper (wenig Formular)</td></tr>
+<tr><td><b>Spielleiter-Block</b></td><td>Ein geheimer Abschnitt je Eintrag. Kein Rechtesystem: Der TV ist die einzige Grenze.</td><td>Foundry (Secret-Blöcke), Roll20 (GM Notes)</td></tr>
+<tr><td><b>Quests</b></td><td>Status und Ziele, als Tafel auf dem TV zeigbar.</td><td>Monk’s Enhanced Journal, World Anvil Plots</td></tr>
+<tr><td><b>Kalender und Fronten</b></td><td>Spielwelt-Datum je Session, Uhren für Bedrohungen.</td><td>Kanka, Simple Calendar, Dungeon World, Blades in the Dark</td></tr>
+<tr><td><b>Vorschau und Senden</b></td><td>Szene erst ansehen, dann auf den TV schalten. Gilt auch für Handouts, Questtafel und Rückblick.</td><td>Foundry (ansehen gegen aktivieren)</td></tr>
+<tr><td><b>Abschluss</b></td><td>Zusammenfassung aus dem Gespielten, Übertrag in die nächste Session, Kalender und Uhren vorrücken.</td><td>World Anvil Session Reports; den Übertrag bietet kaum ein Werkzeug</td></tr></table></div>
+<div class="prose"><h2>Was bewusst fehlt</h2><p>Kein Wiki mit freien Seiten, keine Spielerkonten, keine Rechte je Eintrag, kein Beziehungsgraph. Die häufigste Klage über World Anvil und ähnliche Werkzeuge ist, dass man mehr pflegt als spielt.</p>
+<h2>Was am Datenmodell dazukommt</h2></div>
+<div style="overflow-x:auto"><table><tr><th>Datei</th><th>Neu</th></tr>
+<tr><td><code>campaign_data.gd</code></td><td>Kalendertag, Abendlänge, Listen für Einträge, Quests, Fronten und Ereignisse</td></tr>
+<tr><td><code>session_data.gd</code></td><td>Nummer, Termin, Spielwelt-Tag, Status, Notizen, Zusammenfassung, EP; <code>scene_ids</code> wird zu einer Liste von Ablaufpunkten</td></tr>
+<tr><td><code>beat_data.gd</code> (neu)</td><td>Titel, Art, Dauer, Vorlesetext, Notizen, optionale <code>scene_id</code>, Musik, Begegnung, Handouts, Verknüpfungen, Zustand</td></tr>
+<tr><td><code>entry_data.gd</code> (neu)</td><td>Typ, Name, Text, Spielleiter-Text, Schlagworte, Verknüpfungen, bekannt; bei NSCs die ID im Bestiarium</td></tr>
+<tr><td><code>secret</code>, <code>quest</code>, <code>front</code></td><td>Kleine Datensätze, wie in dieser Demo</td></tr>
+<tr><td><code>player_window.gd</code></td><td>Neben der Karte drei Folien: Handout, Questtafel, Rückblick</td></tr></table></div>
+</div></section></div>`}
+
+// ---------- Spiel leiten ----------
+function mapHtml(b,tv){
+  const pcs=D.party.map((p,i)=>`<span class="tok" style="left:${18+(i%2)*6}%;top:${45+Math.floor(i/2)*12+(i%2)*5}%;background:${p.c}">${p.n[0]}</span>`).join('');
+  let foes='',k=0;b.enc.forEach(e=>{for(let i=0;i<e.n;i++,k++)foes+=`<span class="tok foe" style="left:${58+(k%3)*9}%;top:${30+Math.floor(k/3)*16+(k%3)*6}%;background:#bf3833">${CREATURES[e.c].n[0]}</span>`});
+  return `<div class="map" style="background:${MAPS[b.map].css}">${pcs}${tv&&b.dark?'':foes}${b.dark&&tv?'<div class="fog"></div>':''}${!tv&&S.play.tv.k==='map'&&S.play.tv.id===b.id?'<div class="frame"></div>':''}</div>`}
+function tvHtml(){const t=S.play.tv, a=activeSession();
+  if(t.k==='map'){const b=R[t.id];return b&&b.map?mapHtml(b,true):`<div class="slide"><h4>${h(b?b.title:'')}</h4></div>`}
+  if(t.k==='handout'){const e=R[t.id];return `<div class="slide paper"><h4>${h(e.name)}</h4><div>${h(e.sum)}</div></div>`}
+  if(t.k==='quests')return `<div class="slide"><h4>Eure Aufgaben</h4>${D.quests.filter(q=>q.st==='aktiv').map(q=>`<div><b>${h(q.name)}</b>${q.obj.map(o=>`<div style="color:${o.d?'var(--faint)':'var(--fg)'}">${o.d?'✓':'○'} ${h(o.t)}</div>`).join('')}</div>`).join('')}</div>`;
+  if(t.k==='recap'){const s=t.id?R[t.id]:[...D.sessions].reverse().find(x=>x.status==='gespielt');return `<div class="slide"><h4>Was bisher geschah</h4><div>${h(s?s.recap:'')}</div></div>`}
+  if(t.k==='black')return '<div></div>';
+  return `<div class="slide" style="align-items:center;text-align:center"><h4>${h(D.name)}</h4><div class="dim">${a?'Session '+a.no:''} · ${fmtDay(D.day)}</div></div>`}
+function vPlay(){
+  const s=activeSession();
+  if(!s||!s.beats.length)return `<div class="dock c1"><section class="pane mid"><div class="pb"><h2>Keine vorbereitete Session</h2><span class="dim">Lege unter Kampagnen › Session planen einen Ablauf an.</span><div><button class="btn" data-a="toPlan">${ic('arrow')}Zur Planung</button></div></div></section></div>`;
+  const P=S.play, b=R[P.bid]&&s.beats.includes(R[P.bid])?R[P.bid]:s.beats[0], onAir=P.tv.k==='map'&&P.tv.id===b.id, d=diff(b);
+  const left=`<div class="list">${s.beats.map((x,i)=>`<div class="beat ${x.type} ${x.id===b.id?'sel':''} ${x.state}" data-a="pBeat" data-id="${x.id}" style="grid-template-columns:22px minmax(0,1fr) auto"><span class="no">${x.state==='done'?ic('check'):i+1}</span><div><div class="tt">${h(x.title)}</div><div class="small dim">${TYPES[x.type].l}, ${x.min} min</div></div>${P.tv.k==='map'&&P.tv.id===x.id?'<span class="pill on">TV</span>':''}</div>`).join('')}</div><span class="small dim">${s.beats.filter(x=>x.state==='done').length} von ${s.beats.length} gespielt</span>`;
+  const init=P.init&&P.init.bid===b.id?`<div class="card"><h3>${ic('sword')}Initiative, Runde ${P.init.round}<span class="sp"></span><button class="btn sm" data-a="nextTurn">Nächster Zug</button><button class="btn sm" data-a="endFight">Kampf beenden</button></h3><div class="init">${P.init.order.map((o,i)=>`<span class="${i===P.init.turn?'cur':'faint'}">${o.v}</span><span class="${i===P.init.turn?'cur':''}">${h(o.n)}</span><span class="small dim">${o.pc?'SC':'Gegner'}</span>`).join('')}</div></div>`:'';
+  const mid=`<div class="row"><h2>${h(b.title)}</h2><span class="pill">${TYPES[b.type].l}</span>${b.state==='done'?'<span class="pill ok">gespielt</span>':''}<span class="sp"></span>
+    <button class="btn ${onAir?'live':'acc'}" data-a="tvBeat" data-id="${b.id}">${ic('tv')}${onAir?'Läuft auf dem TV':b.map?'Diese Szene auf dem TV zeigen':'Titel auf dem TV zeigen'}</button><button class="btn" data-a="beatDone" data-id="${b.id}">${ic('check')}${b.state==='done'?'Wieder öffnen':'Gespielt'}</button></div>
+    ${b.map?mapHtml(b,false):''}
+    <div class="row small dim">${b.music?`<span class="chip">${ic('music',12)}${h(b.music)} startet mit der Szene</span>`:''}${b.weather?`<span class="chip">${WEATHER[b.weather]}</span>`:''}${b.dark?`<span class="chip">${ic('moon',12)}dunkel</span>`:''}</div>
+    ${b.read?`<div class="read"><span class="tag">Vorlesen</span><div>${h(b.read)}</div></div>`:''}
+    ${b.notes?`<div class="gm"><span class="tag">Notizen</span><div>${h(b.notes)}</div></div>`:''}
+    ${init||(b.enc.length?`<div class="card"><h3>${ic('sword')}Begegnung<span class="n" style="color:var(--${d.cls})">${d.l}, ${d.xp} EP</span><span class="sp"></span><button class="btn sm acc" data-a="startFight" data-id="${b.id}">Kampf starten</button></h3><div class="chips">${b.enc.map(e=>`<span class="chip">${e.n}× ${CREATURES[e.c].n}</span>`).join('')}</div><span class="small dim">Stellt die Figuren auf die Karte und würfelt Initiative für alle.</span></div>`:'')}
+    ${b.handouts.length?`<div class="sec"><h3>${ic('scroll')}Handouts</h3>${b.handouts.map(id=>`<div class="row" style="flex-wrap:nowrap"><span class="sp">${h(R[id].name)}</span><button class="btn sm ${P.tv.k==='handout'&&P.tv.id===id?'live':''}" data-a="tvHandout" data-id="${id}">${ic('tv',12)}${P.tv.k==='handout'&&P.tv.id===id?'läuft':'Auf TV'}</button></div>`).join('')}</div>`:''}
+    ${b.links.length?`<div class="sec"><h3>${ic('user')}Hier anwesend</h3>${b.links.map(id=>R[id]).filter(Boolean).map(e=>`<div class="card"><div class="row">${ic(ETYPES[e.type].i)}<b>${h(e.name)}</b></div><span class="small dim">${h(e.sum)}</span>${e.secret?`<div class="gm small"><span class="tag">Nur Spielleiter</span><div>${h(e.secret)}</div></div>`:''}</div>`).join('')}</div>`:''}`;
+  const here=s.secrets.filter(x=>x.src.includes(b.id)||b.links.some(l=>x.src.includes(l))||b.handouts.some(l=>x.src.includes(l)));
+  const secRow=x=>`<label class="c small" style="align-items:flex-start"><input type="checkbox" data-rev="${x.id}" ${x.rev?'checked':''}><span style="${x.rev?'text-decoration:line-through;color:var(--faint)':''}">${x.imp?'<b style="color:var(--accent)">★</b> ':''}${h(x.text)}</span></label>`;
+  const right=`<div class="tv">${tvHtml()}</div><div class="row small"><span class="pill ${P.tv.k==='idle'||P.tv.k==='black'?'':'on'}">${P.tv.k==='idle'||P.tv.k==='black'?'kein Inhalt':'live'}</span><span class="sp"></span><button class="btn sm" data-a="tvIdle">Wartebild</button></div>
+    <h3>${ic('key')}Geheimnisse<span class="n">${s.secrets.filter(x=>x.rev).length}/${s.secrets.length} aufgedeckt</span></h3>
+    ${here.length?`<span class="small faint">Passen zu dieser Szene</span>${here.map(secRow).join('')}`:''}
+    ${s.secrets.filter(x=>!here.includes(x)).length?`<span class="small faint">Übrige</span>${s.secrets.filter(x=>!here.includes(x)).map(secRow).join('')}`:''}
+    <h3>${ic('gem')}Schätze</h3>${s.loot.map(l=>`<label class="c small"><input type="checkbox" data-given="${l.id}" ${l.given?'checked':''}>${h(l.name)}${l.val?` (${l.val} GM)`:''}</label>`).join('')}
+    <h3>${ic('scroll')}Protokoll</h3><input type="text" id="note" placeholder="Schnelle Notiz, Enter" data-enter="addNote"><div class="log">${P.log.slice().reverse().map(l=>`<span>${h(l)}</span>`).join('')||'<span>Noch leer. Jede Aktion landet hier und später in der Zusammenfassung.</span>'}</div>`;
+  return `<div class="dock c3">${pane('Ablauf: Session '+s.no,'list',left,'','pl')}<section class="pane mid"><div class="pb" data-sc="pm">${mid}</div></section>${pane('Spieleranzeige (TV)','tv',right,'','pr')}</div>`}
+
+// ---------- Dialog: Session abschließen ----------
+function draftRecap(s){const done=s.beats.filter(b=>b.state==='done'),rev=s.secrets.filter(x=>x.rev);let t=done.length?'Die Gruppe erlebte: '+done.map(b=>b.title).join(', ')+'. ':'';if(rev.length)t+='Sie erfuhr: '+rev.map(x=>x.text).join(' ')+' ';const n=S.play.log.filter(l=>l.startsWith('Notiz: ')).map(l=>l.slice(7));if(n.length)t+=n.join(' ');return t.trim()}
+function vDialog(){const s=R[S.dlg.sid], n=nextSession(s), open=s.secrets.filter(x=>!x.rev), un=s.beats.filter(b=>b.state!=='done'), xp=s.beats.filter(b=>b.state==='done').reduce((a,b)=>a+encXp(b),0), gold=s.loot.filter(l=>l.given).reduce((a,l)=>a+ +l.val,0);
+  return `<div class="dlg" role="dialog" aria-label="Session abschließen"><div class="row"><h2>Session ${s.no} abschließen</h2><span class="sp"></span><button class="iconbtn" data-a="closeDlg" aria-label="Schließen">${ic('x')}</button></div>
+  <div class="row"><span class="pill ok">${s.beats.length-un.length} von ${s.beats.length} Szenen gespielt</span><span class="pill acc">${xp} EP, ${Math.floor(xp/D.party.length)} je Charakter</span><span class="pill">${gold} GM verteilt</span><span class="pill arc">${s.secrets.length-open.length} aufgedeckte Geheimnisse</span></div>
+  <label class="f">Zusammenfassung, aus dem Abend vorgeschlagen<textarea id="dlg-recap" rows="4">${h(draftRecap(s))}</textarea></label>
+  <div class="g2"><div class="sec"><h3>Geheimnisse in Session ${n?n.no:s.no+1} übernehmen</h3>${open.map(x=>`<label class="c small" style="align-items:flex-start"><input type="checkbox" class="co-x" value="${x.id}" checked>${h(x.text)}</label>`).join('')||'<span class="dim small">Alles aufgedeckt.</span>'}</div>
+  <div class="sec"><h3>Ungespielte Szenen verschieben</h3>${un.map(b=>`<label class="c small"><input type="checkbox" class="co-b" value="${b.id}" checked>${h(b.title)}</label>`).join('')||'<span class="dim small">Alles gespielt.</span>'}
+  <h3>Zeit in der Spielwelt</h3><label class="f">Vergangene Tage<input type="number" id="dlg-days" min="0" value="1"></label>
+  <h3>Uhren vorrücken</h3>${D.fronts.map(f=>`<label class="c small"><input type="checkbox" class="co-f" value="${f.id}" ${f.id==='f1'?'checked':''}>${h(f.name)} (${f.fill}/${f.size})</label>`).join('')}</div></div>
+  <div class="row"><span class="sp"></span><button class="btn" data-a="closeDlg">Abbrechen</button><button class="btn acc" data-a="confirmEnd">${ic('check')}Abschließen und übertragen</button></div></div>`}
+
+// ---------- Aktionen ----------
+function toast(t){const e=document.getElementById('toast');e.textContent=t;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('show'),2600)}
+const log=t=>S.play.log.push(t);
+function newSession(){const no=Math.max(...D.sessions.map(s=>s.no))+1;const s={id:nid('s'),no,title:'Noch ohne Titel',date:'',day:D.day,status:'entwurf',xp:0,recap:'',pcCheck:false,notes:'',beats:[],secrets:[],loot:[]};D.sessions.push(s);return s}
+const mkBeat=(type,title,min=20)=>({id:nid('b'),title,type,min,map:'',dark:false,weather:'',music:'',read:'',notes:'',enc:[],handouts:[],links:[],state:''});
+const A={
+  ws(v){S.ws=v}, tab(v){S.ws='camp';S.tab=v},
+  goSession(_,id){S.ws='camp';S.tab='session';S.sid=id;const s=R[id];S.sel=s.beats[0]?{k:'beat',id:s.beats[0].id}:{k:'',id:''}},
+  sel(_,id,el){S.sel={k:el.dataset.k,id}},
+  newSession(){const s=newSession();S.sid=s.id;S.tab='session';S.sel={k:'',id:''};toast('Session '+s.no+' angelegt')},
+  newBeat(v){const s=ses();if(s.status==='gespielt')return toast('Diese Session ist schon gespielt');const b=mkBeat(v,'Neue '+(v==='combat'?'Begegnung':v==='social'?'Unterhaltung':'Szene'));s.beats.push(b);if(s.status==='entwurf')s.status='geplant';S.sel={k:'beat',id:b.id}},
+  template(){const s=ses();if(s.status==='gespielt')return toast('Diese Session ist schon gespielt');[['explore','Eingang und Wächter'],['social','Rätsel oder Rollenspiel'],['explore','Rückschlag oder Falle'],['combat','Höhepunkt'],['story','Belohnung und Wendung']].forEach(([t,n])=>s.beats.push(mkBeat(t,n,30)));s.status='geplant';toast('Fünf Szenen eingefügt')},
+  move(v,id){const s=ses(),i=s.beats.findIndex(b=>b.id===id),j=i+ +v;if(j<0||j>=s.beats.length)return;s.beats.splice(j,0,s.beats.splice(i,1)[0])},
+  delBeat(_,id){const s=ses();s.beats=s.beats.filter(b=>b.id!==id);s.secrets.forEach(x=>x.src=x.src.filter(y=>y!==id))},
+  pcCheck(){const s=ses();s.pcCheck=!s.pcCheck},
+  addSecret(){const i=document.getElementById('newsecret');if(!i.value.trim())return;const x={id:nid('x'),text:i.value.trim(),imp:false,rev:false,src:[],from:''};ses().secrets.push(x);S.sel={k:'secret',id:x.id}},
+  delSecret(_,id){const s=ses();s.secrets=s.secrets.filter(x=>x.id!==id)},
+  addLoot(){const i=document.getElementById('newloot');if(!i.value.trim())return;const m=i.value.match(/(\d+)\s*GM/i);ses().loot.push({id:nid('l'),name:i.value.replace(/,?\s*\d+\s*GM/i,'').trim()||i.value.trim(),val:m?+m[1]:0,given:false})},
+  delLoot(_,id){const s=ses();s.loot=s.loot.filter(x=>x.id!==id)},
+  encN(v,id,el){const b=R[id],e=b.enc[+el.dataset.i];e.n+= +v;if(e.n<=0)b.enc.splice(+el.dataset.i,1)},
+  unlink(v,path){const [id,f]=path.split('.');R[id][f]=R[id][f].filter(x=>x!==v)},
+  goEnt(_,id){const e=R[id];if(!e||!e.type||!ETYPES[e.type])return;S.ws='camp';S.tab='world';S.etype=e.type;S.eid=id;S.q=''},
+  etype(v){S.etype=v;S.q='';const f=D.ents.find(e=>e.type===v);S.eid=f?f.id:''},
+  selEnt(_,id){S.eid=id},
+  newEnt(v){const e={id:nid('e'),type:v,name:'Neuer '+ETYPES[v].one,sum:'',secret:'',tags:'',links:[],known:false};D.ents.push(e);S.etype=v;S.eid=e.id;S.q=''},
+  delEnt(_,id){D.ents=D.ents.filter(e=>e.id!==id);D.ents.forEach(e=>e.links=e.links.filter(x=>x!==id));D.sessions.forEach(s=>{s.beats.forEach(b=>{b.links=b.links.filter(x=>x!==id);b.handouts=b.handouts.filter(x=>x!==id)});s.secrets.forEach(x=>x.src=x.src.filter(y=>y!==id))});S.eid=''},
+  newQuest(){D.quests.push({id:nid('q'),name:'Neue Quest',st:'geruecht',giver:'',reward:'',text:'',obj:[]})},
+  qMove(v,id){R[id].st=v},
+  addObj(_,id,el){if(el.value.trim())R[id].obj.push({t:el.value.trim(),d:false})},
+  clock(v,id){const f=R[id];f.fill=f.fill===+v?+v-1:+v;const o=f.omens.find(o=>o.at===f.fill);if(o)toast('Vorzeichen: '+o.t)},
+  newFront(){D.fronts.push({id:nid('f'),name:'Neue Front',size:4,fill:0,goal:'Noch offen.',omens:[]})},
+  dayPlus(){D.day++;toast('Spielwelt: '+fmtDay(D.day))},
+  addEvent(){const i=document.getElementById('newevent');if(i.value.trim())D.events.push({day:D.day+3,t:i.value.trim()})},
+  playSession(){const a=activeSession();if(!a)return toast('Keine offene Session');S.ws='play';S.play.bid=a.beats[0]?a.beats[0].id:'';toast('Session '+a.no+' ist aktiv')},
+  toPlan(){S.ws='camp';S.tab='session';const a=activeSession();if(a)S.sid=a.id},
+  pBeat(_,id){S.play.bid=id},
+  tvBeat(_,id){const b=R[id];S.play.tv={k:'map',id};log('TV: '+b.title+(b.music?' ♪ '+b.music:''));toast(b.map?'Karte läuft auf dem TV':'Titel läuft auf dem TV')},
+  tvHandout(_,id){S.play.tv={k:'handout',id};R[id].known=true;log('Handout gezeigt: '+R[id].name);toast('Handout auf dem TV, als bekannt markiert')},
+  tvQuests(){S.play.tv={k:'quests'};toast('Questtafel auf dem TV')},
+  tvRecap(){S.play.tv={k:'recap'};toast('Rückblick auf dem TV')},
+  tvRecapOf(_,id){S.play.tv={k:'recap',id};toast('Rückblick auf dem TV')},
+  tvBlack(){S.play.tv={k:'black'}}, tvIdle(){S.play.tv={k:'idle'}},
+  beatDone(_,id){const b=R[id];b.state=b.state==='done'?'':'done';if(b.state)log('Gespielt: '+b.title)},
+  startFight(_,id){const b=R[id],o=D.party.map(p=>({n:p.n,pc:true,v:1+Math.floor(Math.random()*20)+2}));b.enc.forEach(e=>{for(let i=1;i<=e.n;i++)o.push({n:CREATURES[e.c].n+(e.n>1?' '+i:''),pc:false,v:1+Math.floor(Math.random()*20)+1})});o.sort((a,b)=>b.v-a.v);S.play.init={bid:id,round:1,turn:0,order:o};S.play.tv={k:'map',id};log('Kampf begonnen: '+b.title)},
+  nextTurn(){const i=S.play.init;i.turn++;if(i.turn>=i.order.length){i.turn=0;i.round++}},
+  endFight(){const b=R[S.play.init.bid];S.play.init=null;b.state='done';log('Kampf beendet: '+encXp(b)+' EP');toast(encXp(b)+' EP für die Gruppe vorgemerkt')},
+  addNote(_,__,el){if(el.value.trim())log('Notiz: '+el.value.trim())},
+  endSession(){const a=activeSession();if(!a)return toast('Keine offene Session');S.dlg={sid:a.id}},
+  closeDlg(){S.dlg=null},
+  confirmEnd(){const s=R[S.dlg.sid];let n=nextSession(s)||newSession();const val=c=>[...document.querySelectorAll('.'+c+':checked')].map(e=>e.value);
+    const xs=val('co-x'),bs=val('co-b'),fs=val('co-f');
+    s.recap=document.getElementById('dlg-recap').value;s.xp=s.beats.filter(b=>b.state==='done').reduce((a,b)=>a+encXp(b),0);
+    s.secrets.filter(x=>xs.includes(x.id)).forEach(x=>n.secrets.push({...x,id:nid('x'),from:s.id,src:[...x.src]}));
+    s.secrets=s.secrets.filter(x=>x.rev);
+    s.beats.filter(b=>bs.includes(b.id)).forEach(b=>n.beats.push(b));s.beats=s.beats.filter(b=>b.state==='done');
+    n.loot.push(...s.loot.filter(l=>!l.given));s.loot=s.loot.filter(l=>l.given);
+    D.day+= +document.getElementById('dlg-days').value||0;n.day=D.day;
+    fs.forEach(id=>{const f=R[id];if(f.fill<f.size)f.fill++});
+    s.status='gespielt';if(n.status==='entwurf'&&n.beats.length)n.status='geplant';
+    S.dlg=null;S.play={bid:'',tv:{k:'idle'},init:null,log:[]};S.ws='camp';S.tab='session';S.sid=n.id;S.sel=n.beats[0]?{k:'beat',id:n.beats[0].id}:{k:'',id:''};
+    toast('Session '+s.no+' abgeschlossen. '+xs.length+' Geheimnisse und '+bs.length+' Szenen in Session '+n.no+' übernommen.')},
+};
+document.addEventListener('click',e=>{
+  if(e.target.id==='modal'){S.dlg=null;return render()}
+  const el=e.target.closest('[data-a]');if(!el||el.disabled)return;
+  if(e.target.closest('input,select,textarea')&&!el.matches('button'))return;
+  e.stopPropagation();A[el.dataset.a](el.dataset.v,el.dataset.id,el);render()});
+document.addEventListener('change',e=>{const t=e.target,d=t.dataset;
+  if(d.b){const [id,f]=d.b.split('.');R[id][f]=t.type==='checkbox'?t.checked:t.type==='number'?Math.max(0,+t.value||0):t.value}
+  else if(d.add){if(!t.value)return;const [id,f]=d.add.split('.');R[id][f].push(t.value)}
+  else if(d.enc){if(!t.value)return;const b=R[d.enc],x=b.enc.find(e=>e.c===t.value);x?x.n++:b.enc.push({c:t.value,n:1});if(b.type!=='combat')b.type='combat'}
+  else if(d.src){const x=R[d.src];t.checked?x.src.push(t.value):x.src=x.src.filter(y=>y!==t.value)}
+  else if(d.obj){R[d.obj].obj[+t.value].d=t.checked}
+  else if(d.rev){R[d.rev].rev=t.checked;if(t.checked)log('Aufgedeckt: '+R[d.rev].text)}
+  else if(d.given){R[d.given].given=t.checked;if(t.checked)log('Erhalten: '+R[d.given].name)}
+  else return;
+  if(t.closest('#modal'))return;render()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&S.dlg){S.dlg=null;return render()}
+  const t=e.target;if(e.key==='Enter'&&t.dataset&&t.dataset.enter){e.preventDefault();const id=t.id;A[t.dataset.enter](t.dataset.v,t.dataset.id,t);render();const n=document.getElementById(id);if(n){n.value='';n.focus()}}});
+document.addEventListener('input',e=>{if(e.target.dataset.q!==undefined){S.q=e.target.value;render();const n=document.getElementById('wq');n.focus();n.setSelectionRange(n.value.length,n.value.length)}});
+let dragFrom=null;
+document.addEventListener('dragstart',e=>{const b=e.target.closest&&e.target.closest('[data-drag]');if(b){dragFrom=+b.dataset.drag;e.dataTransfer.effectAllowed='move'}});
+document.addEventListener('dragover',e=>{const b=e.target.closest&&e.target.closest('[data-drag]');if(b&&dragFrom!==null){e.preventDefault();document.querySelectorAll('.beat.over').forEach(x=>x.classList.remove('over'));b.classList.add('over')}});
+document.addEventListener('drop',e=>{const b=e.target.closest&&e.target.closest('[data-drag]');if(b&&dragFrom!==null){e.preventDefault();const s=ses(),to=+b.dataset.drag;s.beats.splice(to,0,s.beats.splice(dragFrom,1)[0]);dragFrom=null;render()}});
+render();
+</script>
+</body>
+</html>
