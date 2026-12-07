@@ -332,8 +332,8 @@ const HINTS={
   overview:'Der Stand der Kampagne auf einen Blick. Jede Kachel führt per Klick an die Stelle, an der du weiterarbeitest.',
   session:'Wähle links eine Session. Szenen im Ablauf anklicken, mit dem Griff verschieben, rechts ausfüllen. Die acht Vorbereitungsschritte haken sich selbst ab. Danach oben „Session spielen“.',
   board:'Szenenkarten zwischen Ideenpool und Sessions ziehen, auch innerhalb einer Spalte. Oben umschalten: Spalten nach Session oder nach Stand der Vorbereitung.',
-  graph:'Knoten frei verschieben. Vom gelben Punkt rechts auf eine andere Szene ziehen erzeugt eine Beziehung. Linie anklicken, um Art zu ändern oder sie zu löschen. „Als Baum anordnen“ räumt auf.',
-  map:'Orte aus der Ablage auf die Karte ziehen, Nadeln verschieben. Die Zahlen zeigen, in welcher Session die Gruppe dort war oder sein wird. Links eine Session wählen, um ihre Route hervorzuheben.',
+  graph:'Knoten frei verschieben. Vom gelben Punkt rechts auf eine andere Szene ziehen erzeugt eine Beziehung. Ins Leere ziehen legt eine neue, verbundene Szene an. Linie anklicken, um Art zu ändern oder sie zu löschen. „Als Baum anordnen“ räumt auf.',
+  map:'Orte und Szenen aus der Ablage auf die Karte ziehen, Nadeln verschieben. Die Zahlen zeigen, in welcher Session die Gruppe dort war oder sein wird. Links eine Session wählen, um ihre Route hervorzuheben.',
   world:'Typisierte Einträge statt leerer Wiki-Seiten. Der violette Block bleibt beim Spielleiter. Verknüpfungen führen in beide Richtungen, „Kommt vor in“ entsteht von selbst.',
   quests:'Karten per Pfeil in die nächste Spalte schieben, Ziele abhaken. „Questtafel auf TV“ zeigt den Spielern nur aktive Quests und ihre Ziele.',
   time:'Uhren anklicken, um eine Bedrohung voranzutreiben. Der Kalender zählt Spielwelt-Tage und rückt beim Abschließen einer Session vor.',
@@ -521,7 +521,8 @@ function vMap(){
     ${route}</svg>`;
   const left=`<h3>Route zeigen</h3><div class="list"><button class="it ${!sel?'sel':''}" data-a="wses" data-v="">${ic('map')}<span class="t">Alle Sessions</span></button>${D.sessions.map(s=>`<button class="it ${sel===s?'sel':''}" data-a="wses" data-v="${s.id}"><span class="snum ${s.status==='gespielt'?'':'p'}">${s.no}</span><span class="t">${h(s.title)}<small>${placesOf(s).map(id=>R[id]?R[id].name:'').join(' → ')||'noch kein Ort'}</small></span></button>`).join('')}</div>
   <h3>Ablage<span class="n">Orte ohne Position</span></h3><div class="tray">${tray.map(p=>`<span class="chip" draggable="true" data-tray="${p.id}">${ic('pin',12)}${h(p.name)}</span>`).join('')||'<span class="small dim">Alle Orte liegen auf der Karte.</span>'}</div>
-  <span class="small dim">Durchgezogen: gespielt. Gestrichelt: geplant. Grüne Nadel: dort steht die Gruppe.</span>`;
+  <h3>Szenen ohne Ort</h3><div class="tray">${allBeats().filter(b=>!R[b.place]).map(b=>`<span class="chip" draggable="true" data-tray="${b.id}">${ic(TYPES[b.type].i,12)}${h(b.title)}</span>`).join('')||'<span class="small dim">Jede Szene hat einen Ort.</span>'}</div>
+  <span class="small dim">Eine Szene auf die Karte ziehen ordnet sie der nächsten Nadel zu. Durchgezogen: gespielt. Gestrichelt: geplant. Grüne Nadel: dort steht die Gruppe.</span>`;
   const p=R[S.wpid];let right='<span class="dim">Wähle eine Nadel.</span>';
   if(p){const B=[...D.sessions.flatMap(s=>s.beats.filter(b=>b.place===p.id).map(b=>[b,s])),...D.pool.filter(b=>b.place===p.id).map(b=>[b,null])];
     right=`<h3>${ic('pin')}${h(p.name)}</h3><span class="dim small">${h(p.sum)}</span>${p.secret?`<div class="gm small"><span class="tag">Nur Spielleiter</span><div>${h(p.secret)}</div></div>`:''}
@@ -591,13 +592,25 @@ function vConcept(){return `<div class="dock c1"><section class="pane mid"><div 
 <tr><td><b>Kalender und Fronten</b></td><td>Spielwelt-Datum je Session, Uhren für Bedrohungen.</td><td>Kanka, Simple Calendar, Dungeon World, Blades in the Dark</td></tr>
 <tr><td><b>Vorschau und Senden</b></td><td>Szene erst ansehen, dann auf den TV schalten. Gilt auch für Handouts, Questtafel und Rückblick.</td><td>Foundry (ansehen gegen aktivieren)</td></tr>
 <tr><td><b>Abschluss</b></td><td>Zusammenfassung aus dem Gespielten, Übertrag in die nächste Session, Kalender und Uhren vorrücken.</td><td>World Anvil Session Reports; den Übertrag bietet kaum ein Werkzeug</td></tr></table></div>
-<div class="prose"><h2>Was bewusst fehlt</h2><p>Kein Wiki mit freien Seiten, keine Spielerkonten, keine Rechte je Eintrag, kein Beziehungsgraph. Die häufigste Klage über World Anvil und ähnliche Werkzeuge ist, dass man mehr pflegt als spielt.</p>
+<div class="prose"><h2>Was Owlbear Rodeo vormacht</h2>
+<p>Owlbear Rodeo wird für seine Leichtigkeit gelobt und für fehlende Kampagnenstruktur kritisiert. Beides ist lehrreich. Die Quellen ließen sich von hier nur als Suchtreffer lesen, nicht im Volltext.</p></div>
+<div style="overflow-x:auto"><table><tr><th>Owlbear Rodeo</th><th>Folge für Dungeon Copilot</th></tr>
+<tr><td>Ablegen ohne Dialog: Der Typ eines Assets bestimmt Ebene und Größe.</td><td>Übernommen. Eine Karte auf eine Session-Spalte, ein Ort auf die Karte, ein Pfeil auf einen Knoten: nie eine Rückfrage, Feinheiten danach in den Eigenschaften.</td></tr>
+<tr><td>Alles wird direkt auf der Fläche angefasst; ein kleines Menü an der Auswahl bietet Sperren, Verbergen, Duplizieren.</td><td>Übernommen als Prinzip. Board, Szenenplan und Weltkarte werden gezogen, nicht über Formulare gepflegt. Das Menü an der Auswahl fehlt in der Demo noch.</td></tr>
+<tr><td>Anhänge wandern, verschwinden und sperren mit ihrem Träger.</td><td>Übernommen. Handouts, Begegnung, Musik und NSCs hängen an der Szene und ziehen mit ihr in eine andere Session.</td></tr>
+<tr><td>Szenen und Assets liegen in Ordnern, Schlagworte werden zu Filtern im Dock.</td><td>Passt zu den vorhandenen Filtern für Karten und Assets. Welt-Einträge tragen deshalb Schlagworte statt Unterordnern.</td></tr>
+<tr><td>Eine Szene öffnen heißt, sie allen zu zeigen. Vorbereiten ohne Zuschauer ist umständlich.</td><td>Vermieden. Ansehen und „Auf TV zeigen“ bleiben zwei getrennte Schritte.</td></tr>
+<tr><td>Kein Journal, keine Sessions, keine Verbindung zwischen Szenen; alles darüber hinaus kommt aus Erweiterungen.</td><td>Vermieden. Ablauf, Beziehungen, Orte und Rückblick gehören zum Kern. Eine Erweiterung für Board, Szenengraph oder Kartennadeln zu Szenen habe ich dort nicht gefunden.</td></tr></table></div>
+<div class="prose"><h2>Eine Szene, vier Ansichten</h2><p>Ablaufliste, Board-Karte, Knoten im Szenenplan und Eintrag an einer Nadel sind derselbe Datensatz. Wer eine Karte in eine andere Session zieht, sieht das sofort im Szenenplan und auf der Weltkarte. Eine Spur „Session N war hier“ bietet keines der untersuchten Werkzeuge von Haus aus.</p>
+<h2>Was bewusst fehlt</h2><p>Kein Wiki mit freien Seiten, keine Spielerkonten, keine Rechte je Eintrag, kein Beziehungsgraph zwischen Personen. Beziehungen gibt es zwischen Szenen, weil sie den Abend steuern. Die häufigste Klage über World Anvil und ähnliche Werkzeuge ist, dass man mehr pflegt als spielt.</p>
 <h2>Was am Datenmodell dazukommt</h2></div>
 <div style="overflow-x:auto"><table><tr><th>Datei</th><th>Neu</th></tr>
 <tr><td><code>campaign_data.gd</code></td><td>Kalendertag, Abendlänge, Listen für Einträge, Quests, Fronten und Ereignisse</td></tr>
 <tr><td><code>session_data.gd</code></td><td>Nummer, Termin, Spielwelt-Tag, Status, Notizen, Zusammenfassung, EP; <code>scene_ids</code> wird zu einer Liste von Ablaufpunkten</td></tr>
-<tr><td><code>beat_data.gd</code> (neu)</td><td>Titel, Art, Dauer, Vorlesetext, Notizen, optionale <code>scene_id</code>, Musik, Begegnung, Handouts, Verknüpfungen, Zustand</td></tr>
+<tr><td><code>beat_data.gd</code> (neu)</td><td>Ort, Stand, Position im Szenenplan, Titel, Art, Dauer, Vorlesetext, Notizen, optionale <code>scene_id</code>, Musik, Begegnung, Handouts, Verknüpfungen, Zustand</td></tr>
 <tr><td><code>entry_data.gd</code> (neu)</td><td>Typ, Name, Text, Spielleiter-Text, Schlagworte, Verknüpfungen, bekannt; bei NSCs die ID im Bestiarium</td></tr>
+<tr><td><code>edge</code> (neu)</td><td>Von, nach, Art (führt zu, Hinweis auf, Ausweichweg), Bedingung; dazu ein Ideenpool für Szenen ohne Session</td></tr>
+<tr><td><code>entry_data.gd</code>, Orte</td><td>Position auf der Weltkarte; Kampagne merkt Weltkarten-Bild und Standort der Gruppe; gespielte Session merkt besuchte Orte</td></tr>
 <tr><td><code>secret</code>, <code>quest</code>, <code>front</code></td><td>Kleine Datensätze, wie in dieser Demo</td></tr>
 <tr><td><code>player_window.gd</code></td><td>Neben der Karte drei Folien: Handout, Questtafel, Rückblick</td></tr></table></div>
 </div></section></div>`}
@@ -764,7 +777,10 @@ document.addEventListener('drop',e=>{const t=e.target.closest?e.target:null;if(!
       const i=before?L.findIndex(x=>x.id===before):-1;i>=0?L.splice(i,0,b):L.push(b)}
     S.sel={k:'beat',id:kdrag};kdrag=null;render()}
   else if(qdrag){const c=t.closest('[data-qcol]');if(!c)return;e.preventDefault();R[qdrag].st=c.dataset.qcol;qdrag=null;render()}
-  else if(tdrag){const w=t.closest('#world');if(!w)return;e.preventDefault();const r=w.getBoundingClientRect();R[tdrag].mx=Math.round((e.clientX-r.left)/r.width*100);R[tdrag].my=Math.round((e.clientY-r.top)/r.height*100);S.wpid=tdrag;tdrag=null;render()}});
+  else if(tdrag){const w=t.closest('#world');if(!w)return;e.preventDefault();const r=w.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*100,y=(e.clientY-r.top)/r.height*100,o=R[tdrag];
+    if(o.type==='ort'){o.mx=Math.round(x);o.my=Math.round(y);S.wpid=o.id}
+    else{const near=D.ents.filter(p=>p.type==='ort'&&p.mx!=null).sort((a,b)=>Math.hypot(a.mx-x,a.my-y)-Math.hypot(b.mx-x,b.my-y))[0];if(near){o.place=near.id;S.wpid=near.id;toast('„'+o.title+'“ spielt jetzt hier: '+near.name)}}
+    tdrag=null;render()}});
 // Zeigergesten: Knoten und Nadeln verschieben, Beziehungen ziehen
 let pg=null;
 document.addEventListener('pointerdown',e=>{const t=e.target;if(!t.closest)return;
@@ -780,7 +796,8 @@ document.addEventListener('pointermove',e=>{if(!pg)return;
 document.addEventListener('pointerup',e=>{if(!pg)return;const g=pg;pg=null;
   if(g.k==='node'){S.sel={k:'beat',id:g.b.id};S.edge='';render()}
   else if(g.k==='edge'){const n=document.elementFromPoint(e.clientX,e.clientY),nn=n&&n.closest('[data-node]');
-    if(nn&&nn.dataset.node!==g.from&&!D.edges.some(x=>x.from===g.from&&x.to===nn.dataset.node)){const k={id:nid('k'),from:g.from,to:nn.dataset.node,kind:'next'};D.edges.push(k);S.edge=k.id;toast('Beziehung angelegt. Art rechts wählen.')}render()}
+    if(nn&&nn.dataset.node!==g.from&&!D.edges.some(x=>x.from===g.from&&x.to===nn.dataset.node)){const k={id:nid('k'),from:g.from,to:nn.dataset.node,kind:'next'};D.edges.push(k);S.edge=k.id;toast('Beziehung angelegt. Art rechts wählen.')}
+    else if(!nn&&n&&n.closest('.graph')){const r=document.querySelector('.graph .area').getBoundingClientRect(),b=mkBeat('explore','Neue Szene');b.gx=Math.max(0,e.clientX-r.left-20);b.gy=Math.max(0,e.clientY-r.top-NH/2);b.place=R[g.from].place||'';D.pool.push(b);D.edges.push({id:nid('k'),from:g.from,to:b.id,kind:'next'});S.sel={k:'beat',id:b.id};S.edge='';toast('Neue Szene angelegt und verbunden')}render()}
   else if(g.k==='pin'){g.p.mx=Math.round(g.p.mx);g.p.my=Math.round(g.p.my);S.wpid=g.p.id;render()}});
 document.addEventListener('dragstart',e=>{const b=e.target.closest&&e.target.closest('[data-drag]');if(b){dragFrom=+b.dataset.drag;e.dataTransfer.effectAllowed='move'}});
 document.addEventListener('dragover',e=>{const b=e.target.closest&&e.target.closest('[data-drag]');if(b&&dragFrom!==null){e.preventDefault();document.querySelectorAll('.beat.over').forEach(x=>x.classList.remove('over'));b.classList.add('over')}});
