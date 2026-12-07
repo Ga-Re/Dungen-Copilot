@@ -21,7 +21,7 @@ body{background:var(--bg);color:var(--fg);font:14px/1.45 var(--ui);font-variant-
 button,input,select,textarea{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .ic{flex:none;vertical-align:-3px}
-#app{height:100%;display:grid;grid-template-rows:auto auto auto minmax(0,1fr) auto}
+#app{height:100%;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto minmax(0,1fr) auto}
 /* Titelleiste */
 .title{background:var(--shell);display:flex;align-items:center;gap:12px;padding:6px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
 .title b{font-family:var(--head);font-size:15px;letter-spacing:.02em}
@@ -153,6 +153,43 @@ button.step{background:none;cursor:pointer}
 .dlg{background:var(--panel);border:1px solid var(--line);border-radius:9px;max-width:720px;width:100%;max-height:100%;overflow:auto;padding:18px;display:flex;flex-direction:column;gap:14px}
 #toast{position:fixed;left:50%;bottom:36px;transform:translateX(-50%);background:var(--accent);color:var(--on-accent);padding:7px 16px;border-radius:6px;font-weight:600;opacity:0;transition:opacity .25s;pointer-events:none;z-index:30;max-width:90%}
 #toast.show{opacity:1}
+/* Szenenplan */
+.graph{position:relative;flex:1;overflow:auto;background:var(--bg) radial-gradient(circle,#ffffff14 1px,transparent 1px) 0 0/22px 22px;min-height:420px;touch-action:none}
+.graph .area{position:relative;width:1500px;height:820px}
+.graph svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.edge{fill:none;stroke:var(--dim);stroke-width:2}
+.edge.clue{stroke:var(--arcane);stroke-dasharray:6 5} .edge.alt{stroke:var(--warn);stroke-dasharray:2 5}
+.edge.sel{stroke-width:4;stroke:var(--accent)}
+.edgehit{fill:none;stroke:transparent;stroke-width:16;cursor:pointer;pointer-events:stroke}
+.elabel{font-size:11px;fill:var(--dim);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+.node{position:absolute;width:190px;height:60px;background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--line);border-radius:6px;padding:6px 16px 6px 8px;cursor:grab;user-select:none;display:flex;flex-direction:column;justify-content:center;gap:2px;touch-action:none}
+.node.combat{border-left-color:var(--crit)} .node.social{border-left-color:var(--arcane)} .node.explore{border-left-color:var(--ok)} .node.story{border-left-color:var(--accent)}
+.node.sel{border-color:var(--accent);background:#3a3528} .node.done{opacity:.55} .node.target{box-shadow:0 0 0 2px var(--accent)}
+.node b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
+.node .port{position:absolute;right:-9px;top:21px;width:18px;height:18px;border-radius:50%;background:var(--accent);border:3px solid var(--bg);cursor:crosshair}
+.node .port:hover{transform:scale(1.25)}
+/* Board */
+.kan{display:flex;gap:12px;align-items:flex-start;overflow-x:auto;flex:1;padding-bottom:8px}
+.kcol{background:var(--shell);border:1px solid var(--line);border-radius:7px;padding:10px;display:flex;flex-direction:column;gap:8px;width:250px;flex:none;min-height:160px}
+.kcol.over{border-color:var(--accent);background:var(--accent-soft)}
+.kcard{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--line);border-radius:5px;padding:7px 9px;cursor:grab;display:flex;flex-direction:column;gap:4px}
+.kcard.combat{border-left-color:var(--crit)} .kcard.social{border-left-color:var(--arcane)} .kcard.explore{border-left-color:var(--ok)} .kcard.story{border-left-color:var(--accent)}
+.kcard.sel{border-color:var(--accent);background:var(--accent-soft)} .kcard.over{box-shadow:0 -3px 0 var(--accent)} .kcard.done{opacity:.55}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:5px;overflow:hidden}
+.seg button{background:none;border:0;padding:3px 10px;cursor:pointer;color:var(--dim)} .seg button.sel{background:var(--accent);color:var(--on-accent);font-weight:600}
+/* Weltkarte */
+.world{position:relative;aspect-ratio:16/10;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:#2c3327;touch-action:none;flex:none}
+.world svg{position:absolute;inset:0;width:100%;height:100%}
+.wpin{position:absolute;transform:translate(-50%,-100%);display:flex;flex-direction:column;align-items:center;cursor:grab;user-select:none;touch-action:none;z-index:2}
+.wpin .dot{width:22px;height:22px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--panel2);border:2px solid var(--fg);margin-bottom:4px}
+.wpin.hot .dot{background:var(--accent);border-color:#fff} .wpin.sel .dot{box-shadow:0 0 0 3px var(--accent)}
+.wpin.party .dot{background:var(--ok)}
+.wpin .lab{order:-1;background:#000a;padding:0 6px;border-radius:3px;font-size:12px;white-space:nowrap;margin-bottom:3px}
+.wpin .nums{position:absolute;left:100%;bottom:6px;display:flex;gap:2px;margin-left:2px}
+.snum{width:18px;height:18px;border-radius:50%;background:var(--panel);border:1px solid var(--dim);font-size:11px;display:grid;place-items:center;color:var(--fg)}
+.snum.p{border-color:var(--accent);color:var(--accent);border-style:dashed} .snum.hot{background:var(--accent);color:var(--on-accent);border-style:solid;border-color:var(--accent)}
+.tray{display:flex;gap:6px;flex-wrap:wrap}
+.tray .chip{cursor:grab;padding:2px 8px}
 table{border-collapse:collapse;width:100%}
 td,th{text-align:left;padding:6px 10px 6px 0;border-bottom:1px solid var(--line);vertical-align:top}
 th{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);font-weight:600}
@@ -164,6 +201,7 @@ th{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim)
   .dock.c3,.dock.c2{grid-template-columns:minmax(0,1fr)}
   .pb{overflow:visible}
   .board{grid-template-columns:minmax(0,1fr)}
+  .graph{min-height:520px}
 }
 @media (prefers-reduced-motion:reduce){#toast{transition:none}}
 </style>
@@ -199,9 +237,10 @@ const D={
     {id:'e3',type:'npc',name:'Gruhl',sum:'Oger in der Tropfsteinhöhle. Bewacht den Durchgang zum Lavafeld.',secret:'Wird von den Goblins hungrig gehalten. Ein halbes Schwein macht ihn friedlich.',tags:'Oger',links:['e7','e10'],known:false},
     {id:'e4',type:'npc',name:'Halda Rußbart',sum:'Schmiedin in Karrgrund. Kauft Erz und erkennt Zwergenarbeit.',secret:'Ihr Großvater hat Kharn-Dul verschlossen. Sie besitzt den zweiten Siegelring.',tags:'Karrgrund, Zwergin',links:['e6','e12','e13'],known:true},
     {id:'e5',type:'npc',name:'Meister Ovin',sum:'Fährmann am Graufluss. Hört alles, was über das Wasser kommt.',secret:'',tags:'Furt',links:['e8'],known:true},
-    {id:'e6',type:'ort',name:'Karrgrund',sum:'Dorf an der Erzstraße, 300 Seelen, eine Schmiede, ein Gasthaus.',secret:'',tags:'Dorf, Heimatbasis',links:['e1','e4','e9'],known:true},
-    {id:'e7',type:'ort',name:'Tropfsteinhöhle',sum:'Feuchte Höhle oberhalb der Furt. Unterschlupf der Glutzungen.',secret:'Ein überfluteter Gang führt am Oger vorbei (SG 13 Athletik).',tags:'Höhle, Dunkel',links:['e3','e10'],known:true},
-    {id:'e8',type:'ort',name:'Furt am Graufluss',sum:'Flache Stelle der Erzstraße. Hier wurden die Karren überfallen.',secret:'',tags:'Wald, Fluss',links:['e5'],known:true},
+    {id:'e6',type:'ort',name:'Karrgrund',sum:'Dorf an der Erzstraße, 300 Seelen, eine Schmiede, ein Gasthaus.',secret:'',tags:'Dorf, Heimatbasis',links:['e1','e4','e9'],known:true,mx:20,my:66},
+    {id:'e7',type:'ort',name:'Tropfsteinhöhle',sum:'Feuchte Höhle oberhalb der Furt. Unterschlupf der Glutzungen.',secret:'Ein überfluteter Gang führt am Oger vorbei (SG 13 Athletik).',tags:'Höhle, Dunkel',links:['e3','e10'],known:true,mx:55,my:33},
+    {id:'e8',type:'ort',name:'Furt am Graufluss',sum:'Flache Stelle der Erzstraße. Hier wurden die Karren überfallen.',secret:'',tags:'Wald, Fluss',links:['e5'],known:true,mx:39,my:52},
+    {id:'e17',type:'ort',name:'Lavafeld',sum:'Erstarrte Schlacke und offene Glutströme östlich der Höhle.',secret:'Die Glut fließt erst seit einem Monat wieder.',tags:'Vulkan, Gefahr',links:['e14','e7'],known:true,mx:71,my:45},
     {id:'e14',type:'ort',name:'Kharn-Dul',sum:'Verschüttete Zwergenschmiede unter dem Lavafeld.',secret:'Die Esse brennt wieder, seit jemand das erste Siegel gebrochen hat.',tags:'Zwergenruine',links:['e12','e4'],known:false},
     {id:'e9',type:'fraktion',name:'Rat von Karrgrund',sum:'Fünf Älteste, die über Zölle und Wache entscheiden.',secret:'Zwei Stimmen sind bereits gekauft.',tags:'Karrgrund',links:['e1','e11'],known:true},
     {id:'e10',type:'fraktion',name:'Glutzungen',sum:'Goblinstamm mit einem Flammenzeichen auf den Schilden.',secret:'Das Zeichen ist ein Zwergensiegel, das sie in Kharn-Dul gefunden haben.',tags:'Goblins, Gegner',links:['e2','e3','e7'],known:true},
@@ -224,16 +263,16 @@ const D={
   ],
   events:[{day:DAY0+19,t:'Markttag in Karrgrund'},{day:DAY0+24,t:'Vollmond'},{day:DAY0+29,t:'Ratssitzung'}],
   sessions:[
-    {id:'s1',no:1,title:'Der Überfall an der Furt',date:'2026-10-03',day:DAY0+8,status:'gespielt',xp:300,recap:'Die Gruppe eskortiert einen Erzkarren und gerät an der Furt in einen Goblin-Hinterhalt. Mira entdeckt das Flammenzeichen auf einem Schild.',beats:[],secrets:[],loot:[]},
-    {id:'s2',no:2,title:'Spuren im Tropfstein',date:'2026-10-17',day:DAY0+10,status:'gespielt',xp:450,recap:'Die Spur führt zur Tropfsteinhöhle. Die Gruppe zieht sich vor dem Oger zurück und nimmt den Späher Skrik gefangen.',beats:[],secrets:[],loot:[]},
-    {id:'s3',no:3,title:'Das Zeichen der Glutzunge',date:'2026-11-14',day:DAY0+12,status:'gespielt',xp:400,recap:'In Karrgrund erkennt Halda das Zeichen als Zwergenrune. Die Vogtin drängt zur Eile. Nachts brennt ein zweiter Karren vor dem Dorf.',beats:[],secrets:[],loot:[]},
+    {id:'s1',no:1,title:'Der Überfall an der Furt',date:'2026-10-03',day:DAY0+8,status:'gespielt',xp:300,places:['e6','e8'],recap:'Die Gruppe eskortiert einen Erzkarren und gerät an der Furt in einen Goblin-Hinterhalt. Mira entdeckt das Flammenzeichen auf einem Schild.',beats:[],secrets:[],loot:[]},
+    {id:'s2',no:2,title:'Spuren im Tropfstein',date:'2026-10-17',day:DAY0+10,status:'gespielt',xp:450,places:['e8','e7'],recap:'Die Spur führt zur Tropfsteinhöhle. Die Gruppe zieht sich vor dem Oger zurück und nimmt den Späher Skrik gefangen.',beats:[],secrets:[],loot:[]},
+    {id:'s3',no:3,title:'Das Zeichen der Glutzunge',date:'2026-11-14',day:DAY0+12,status:'gespielt',xp:400,places:['e7','e6'],recap:'In Karrgrund erkennt Halda das Zeichen als Zwergenrune. Die Vogtin drängt zur Eile. Nachts brennt ein zweiter Karren vor dem Dorf.',beats:[],secrets:[],loot:[]},
     {id:'s4',no:4,title:'Abstieg ins Lavafeld',date:'2026-12-12',day:DAY0+13,status:'geplant',xp:0,recap:'',pcCheck:true,notes:'Mira war letzte Session wenig im Rampenlicht – beim Verhör Raum geben.',
       beats:[
-        {id:'b1',title:'Der Karren brennt',type:'combat',min:35,map:'wald',dark:false,weather:'embers',music:'Kampf – Trommeln',read:'Funken treiben über die Furt. Zwischen den Bäumen kippt ein brennender Karren, und aus dem Rauch gellt ein Horn.',notes:'Goblins fliehen, sobald der Boss fällt. Einer trägt den Brief mit Silbersiegel.',enc:[{c:'goblin',n:4},{c:'boss',n:1}],handouts:['e16'],links:['e8','e10'],state:''},
-        {id:'b2',title:'Verhör am Lagerfeuer',type:'social',min:25,map:'',dark:false,weather:'',music:'Spannung',read:'',notes:'Skrik redet für Essen. Einschüchtern SG 10, er lügt aber bei SG < 15 über die Zahl der Wachen.',enc:[],handouts:[],links:['e2'],state:''},
-        {id:'b3',title:'Durch die Tropfsteinhöhle',type:'explore',min:45,map:'hoehle',dark:true,weather:'mist',music:'Höhle, Tropfen',read:'Kalter Atem schlägt euch entgegen. Irgendwo tief im Dunkel kaut etwas Großes.',notes:'Drei Wege: am Oger vorbei schleichen (SG 14), ihn füttern, oder der überflutete Gang.',enc:[{c:'oger',n:1}],handouts:['e13'],links:['e3','e7'],state:''},
-        {id:'b4',title:'Brücke über die Glut',type:'combat',min:40,map:'lava',dark:false,weather:'embers',music:'Glut und Grollen',read:'Vor euch spannt sich ein schmaler Steinbogen über einen Strom aus flüssigem Feuer.',notes:'Brücke trägt zwei Personen. Bei drei: SG 12 Geschicklichkeit oder 2W6 Feuerschaden und Sturz an den Rand.',enc:[{c:'magmin',n:3},{c:'hobgoblin',n:2}],handouts:[],links:['e14'],state:''},
-        {id:'b5',title:'Das Tor von Kharn-Dul',type:'story',min:15,map:'lava',dark:true,weather:'',music:'Glut und Grollen',read:'In den Fels ist ein Tor aus schwarzem Eisen eingelassen. In seiner Mitte: eine Vertiefung in Form eines Rings.',notes:'Cliffhanger. Wenn die Zeit knapp wird, hier enden.',enc:[],handouts:[],links:['e14','e12'],state:''},
+        {id:'b1',place:'e8',gx:40,gy:150,prep:'bereit',title:'Der Karren brennt',type:'combat',min:35,map:'wald',dark:false,weather:'embers',music:'Kampf – Trommeln',read:'Funken treiben über die Furt. Zwischen den Bäumen kippt ein brennender Karren, und aus dem Rauch gellt ein Horn.',notes:'Goblins fliehen, sobald der Boss fällt. Einer trägt den Brief mit Silbersiegel.',enc:[{c:'goblin',n:4},{c:'boss',n:1}],handouts:['e16'],links:['e8','e10'],state:''},
+        {id:'b2',place:'e8',gx:290,gy:40,prep:'bereit',title:'Verhör am Lagerfeuer',type:'social',min:25,map:'',dark:false,weather:'',music:'Spannung',read:'',notes:'Skrik redet für Essen. Einschüchtern SG 10, er lügt aber bei SG < 15 über die Zahl der Wachen.',enc:[],handouts:[],links:['e2'],state:''},
+        {id:'b3',place:'e7',gx:540,gy:150,prep:'bereit',title:'Durch die Tropfsteinhöhle',type:'explore',min:45,map:'hoehle',dark:true,weather:'mist',music:'Höhle, Tropfen',read:'Kalter Atem schlägt euch entgegen. Irgendwo tief im Dunkel kaut etwas Großes.',notes:'Drei Wege: am Oger vorbei schleichen (SG 14), ihn füttern, oder der überflutete Gang.',enc:[{c:'oger',n:1}],handouts:['e13'],links:['e3','e7'],state:''},
+        {id:'b4',place:'e17',gx:1040,gy:150,prep:'bereit',title:'Brücke über die Glut',type:'combat',min:40,map:'lava',dark:false,weather:'embers',music:'Glut und Grollen',read:'Vor euch spannt sich ein schmaler Steinbogen über einen Strom aus flüssigem Feuer.',notes:'Brücke trägt zwei Personen. Bei drei: SG 12 Geschicklichkeit oder 2W6 Feuerschaden und Sturz an den Rand.',enc:[{c:'magmin',n:3},{c:'hobgoblin',n:2}],handouts:[],links:['e14'],state:''},
+        {id:'b5',place:'e14',gx:1290,gy:150,prep:'bereit',title:'Das Tor von Kharn-Dul',type:'story',min:15,map:'lava',dark:true,weather:'',music:'Glut und Grollen',read:'In den Fels ist ein Tor aus schwarzem Eisen eingelassen. In seiner Mitte: eine Vertiefung in Form eines Rings.',notes:'Cliffhanger. Wenn die Zeit knapp wird, hier enden.',enc:[],handouts:[],links:['e14','e12'],state:''},
       ],
       secrets:[
         {id:'x1',text:'Die Goblins werden in Silber aus der Stadt bezahlt.',imp:true,rev:false,src:['b1','e2','e16'],from:'s3'},
@@ -250,10 +289,25 @@ const D={
   ],
 };
 // ---------- Zustand ----------
-const S={ws:'camp',tab:'session',sid:'s4',sel:{k:'beat',id:'b1'},etype:'npc',eid:'e1',q:'',play:{bid:'b1',tv:{k:'idle'},init:null,log:[]},dlg:null};
+D.pool=[
+  {id:'p1',place:'e7',gx:790,gy:290,prep:'entwurf',title:'Der überflutete Gang',type:'explore',min:20,map:'hoehle',dark:true,weather:'',music:'Höhle, Tropfen',read:'',notes:'SG 13 Athletik, sonst eine Stufe Erschöpfung. Umgeht den Oger.',enc:[],handouts:[],links:['e7'],state:''},
+  {id:'p2',place:'e6',gx:540,gy:420,prep:'idee',title:'Haldas Geständnis',type:'social',min:20,map:'',dark:false,weather:'',music:'Taverne',read:'',notes:'Sie zeigt den zweiten Siegelring, wenn die Gruppe das Zeichen erwähnt.',enc:[],handouts:[],links:['e4','e12'],state:''},
+  {id:'p3',place:'e6',gx:40,gy:420,prep:'idee',title:'Ratssitzung in Karrgrund',type:'social',min:30,map:'',dark:false,weather:'',music:'',read:'',notes:'',enc:[],handouts:[],links:['e1','e9'],state:''},
+  {id:'p4',place:'',gx:290,gy:560,prep:'idee',title:'Worg-Reiter auf der Erzstraße',type:'combat',min:25,map:'wald',dark:false,weather:'',music:'Kampf – Trommeln',read:'',notes:'Zufallsbegegnung für unterwegs.',enc:[{c:'worg',n:2},{c:'goblin',n:2}],handouts:[],links:[],state:''},
+];
+D.edges=[{id:'k1',from:'b1',to:'b2',kind:'next'},{id:'k2',from:'b1',to:'b3',kind:'next'},{id:'k3',from:'b2',to:'b3',kind:'clue'},{id:'k4',from:'b3',to:'b4',kind:'next'},{id:'k5',from:'b3',to:'p1',kind:'alt'},{id:'k6',from:'p1',to:'b4',kind:'alt'},{id:'k7',from:'b4',to:'b5',kind:'next'},{id:'k8',from:'p2',to:'b5',kind:'clue'}];
+D.partyAt='e6';
+const EK={next:'führt zu',clue:'Hinweis auf',alt:'Ausweichweg'};
+const PREP={idee:'Idee',entwurf:'Entwurf',bereit:'Bereit',done:'Gespielt'};
+const S={ws:'camp',tab:'session',sid:'s4',sel:{k:'beat',id:'b1'},etype:'npc',eid:'e1',q:'',kmode:'session',edge:'',wsid:'',wpid:'e8',play:{bid:'b1',tv:{k:'idle'},init:null,log:[]},dlg:null};
 const R={}; // id -> Objekt, für Bindungen
-function reindex(){for(const k in R)delete R[k];const put=o=>R[o.id]=o;D.ents.forEach(put);D.quests.forEach(put);D.fronts.forEach(put);D.sessions.forEach(s=>{put(s);s.beats.forEach(put);s.secrets.forEach(put);s.loot.forEach(put)});R.D=D;R.S=S}
+function reindex(){for(const k in R)delete R[k];const put=o=>R[o.id]=o;D.ents.forEach(put);D.quests.forEach(put);D.pool.forEach(put);D.edges.forEach(put);D.fronts.forEach(put);D.sessions.forEach(s=>{put(s);s.beats.forEach(put);s.secrets.forEach(put);s.loot.forEach(put)});R.D=D;R.S=S}
 const ses=()=>R[S.sid];
+const owner=id=>D.sessions.find(s=>s.beats.some(b=>b.id===id));
+const allBeats=()=>[...D.sessions.flatMap(s=>s.status==='gespielt'?[]:s.beats),...D.pool];
+function takeBeat(id){for(const L of [D.pool,...D.sessions.map(s=>s.beats)]){const i=L.findIndex(b=>b.id===id);if(i>=0)return L.splice(i,1)[0]}}
+const placesOf=s=>s.status==='gespielt'?(s.places||[]):[...new Set(s.beats.map(b=>b.place).filter(p=>R[p]))];
+const prepOf=b=>b.state==='done'?'done':b.prep||'idee';
 const nextSession=s=>D.sessions.find(x=>x.no===s.no+1);
 const activeSession=()=>D.sessions.find(s=>s.status!=='gespielt');
 
@@ -273,10 +327,13 @@ function prep(s){return [
   ['Belohnungen',s.loot.length>0,'Mindestens ein Schatz ist eingeplant']]}
 
 // ---------- Oberfläche ----------
-const TABS=[['overview','Übersicht'],['session','Session planen'],['world','Welt'],['quests','Quests'],['time','Zeit & Fronten'],['concept','Konzept']];
+const TABS=[['overview','Übersicht'],['session','Session planen'],['board','Board'],['graph','Szenenplan'],['map','Weltkarte'],['world','Welt'],['quests','Quests'],['time','Zeit & Fronten'],['concept','Konzept']];
 const HINTS={
   overview:'Der Stand der Kampagne auf einen Blick. Jede Kachel führt per Klick an die Stelle, an der du weiterarbeitest.',
   session:'Wähle links eine Session. Szenen im Ablauf anklicken, mit dem Griff verschieben, rechts ausfüllen. Die acht Vorbereitungsschritte haken sich selbst ab. Danach oben „Session spielen“.',
+  board:'Szenenkarten zwischen Ideenpool und Sessions ziehen, auch innerhalb einer Spalte. Oben umschalten: Spalten nach Session oder nach Stand der Vorbereitung.',
+  graph:'Knoten frei verschieben. Vom gelben Punkt rechts auf eine andere Szene ziehen erzeugt eine Beziehung. Linie anklicken, um Art zu ändern oder sie zu löschen. „Als Baum anordnen“ räumt auf.',
+  map:'Orte aus der Ablage auf die Karte ziehen, Nadeln verschieben. Die Zahlen zeigen, in welcher Session die Gruppe dort war oder sein wird. Links eine Session wählen, um ihre Route hervorzuheben.',
   world:'Typisierte Einträge statt leerer Wiki-Seiten. Der violette Block bleibt beim Spielleiter. Verknüpfungen führen in beide Richtungen, „Kommt vor in“ entsteht von selbst.',
   quests:'Karten per Pfeil in die nächste Spalte schieben, Ziele abhaken. „Questtafel auf TV“ zeigt den Spielern nur aktive Quests und ihre Ziele.',
   time:'Uhren anklicken, um eine Bedrohung voranzutreiben. Der Kalender zählt Spielwelt-Tage und rückt beim Abschließen einer Session vor.',
@@ -293,6 +350,9 @@ function render(){
   const bt=(a,i,l,cls='',extra='')=>`<button class="btn ${cls}" data-a="${a}" ${extra}>${ic(i)}${l}</button>`;
   if(camp){
     if(S.tab==='session')tools=g('Neu',bt('newSession','cal','Session')+bt('newBeat','map','Szene','','data-v="explore"')+bt('newBeat','sword','Begegnung','','data-v="combat"')+bt('newBeat','chat','Gespräch','','data-v="social"'))+g('Vorlage',bt('template','list','Fünf-Raum-Dungeon'))+g('Spielen',bt('playSession','play','Session spielen','acc',s.status==='gespielt'?'disabled':''));
+    else if(S.tab==='board')tools=g('Neu',bt('newPool','plus','Szenenidee')+bt('newSession','cal','Session'))+g('Spalten',`<span class="seg"><button class="${S.kmode==='session'?'sel':''}" data-a="kmode" data-v="session">nach Session</button><button class="${S.kmode==='prep'?'sel':''}" data-a="kmode" data-v="prep">nach Stand</button></span>`)+g('Spielen',bt('playSession','play','Session spielen','acc'));
+    else if(S.tab==='graph')tools=g('Neu',bt('newPool','plus','Szene'))+g('Anordnen',bt('layout','list','Als Baum anordnen'))+g('Beziehung',bt('delEdge','trash','Löschen','',S.edge?'':'disabled'))+g('Spielen',bt('playSession','play','Session spielen','acc'));
+    else if(S.tab==='map')tools=g('Neu',bt('newEnt','pin','Ort','','data-v="ort" data-stay="1"'))+g('Gruppe',bt('partyHere','user','Gruppe hierher setzen','',S.wpid?'':'disabled'))+g('Karte',bt('noop','map','Weltkarte wählen','','disabled title="In der App: Bild aus der Kartenbibliothek"'));
     else if(S.tab==='world')tools=g('Neu',Object.entries(ETYPES).map(([k,v])=>bt('newEnt',v.i,v.one,'',`data-v="${k}"`)).join(''));
     else if(S.tab==='quests')tools=g('Neu',bt('newQuest','flag','Quest'))+g('Spieleranzeige',bt('tvQuests','tv','Questtafel auf TV'));
     else if(S.tab==='time')tools=g('Kalender',bt('dayPlus','cal','Einen Tag weiter')+bt('dayPlus','moon','Lange Rast','','data-v="1"'))+g('Neu',bt('newFront','clock','Front'));
@@ -307,14 +367,15 @@ function render(){
   <div class="ribbon"><div class="wsrow" role="tablist">
     <button class="ws ${camp?'':'sel'}" data-a="ws" data-v="play">${ic('play')} Spiel leiten</button>
     <button class="ws ${camp?'sel':''}" data-a="ws" data-v="camp">${ic('flag')} Kampagnen</button>
-    ${['Karten','Assets','Kreaturen','Spieler','Kompendium'].map(n=>`<button class="ws" disabled title="In der Demo nicht enthalten">${n}</button>`).join('')}
+    <button class="ws" disabled title="Karten, Assets, Kreaturen, Spieler, Kompendium: in der Demo nicht enthalten">5 weitere</button>
     <span class="sep"></span>
     ${camp?TABS.map(([k,l])=>`<button class="tab ${S.tab===k?'sel':''}" data-a="tab" data-v="${k}">${l}</button>`).join(''):`<button class="tab sel">Am Tisch: ${h(a?a.title:'keine offene Session')}</button>`}
   </div><div class="tools">${tools}</div></div>
   <div class="hint">${ic('info')}<span>${HINTS[camp?S.tab:'play']}</span></div>
-  ${camp?({overview:vOverview,session:vSession,world:vWorld,quests:vQuests,time:vTime,concept:vConcept})[S.tab]():vPlay()}
+  ${camp?({overview:vOverview,session:vSession,board:vBoard,graph:vGraph,map:vMap,world:vWorld,quests:vQuests,time:vTime,concept:vConcept})[S.tab]():vPlay()}
   <div class="status"><span>${D.sessions.length} Sessions, ${D.sessions.filter(x=>x.status==='gespielt').length} gespielt</span><span>${D.ents.length} Einträge</span><span>${D.quests.filter(q=>q.st==='aktiv').length} aktive Quests</span><span>Gruppe: 4 SC, Stufe 3</span><span>Regelwerk D&amp;D 2024</span></div>`;
   document.querySelectorAll('[data-sc]').forEach(e=>{if(sc[e.dataset.sc])e.scrollTop=sc[e.dataset.sc]});
+  if(camp&&S.tab==='graph')drawEdges();
   const m=document.getElementById('modal');m.className=S.dlg?'open':'';m.innerHTML=S.dlg?vDialog():'';
 }
 const pane=(title,icon,body,cls='',key='')=>`<section class="pane ${cls}"><div class="ph">${ic(icon,13)}${title}</div><div class="pb" data-sc="${key||title}">${body}</div></section>`;
@@ -352,7 +413,7 @@ function vSession(){
   const beats=s.beats.map((b,i)=>{const d=diff(b);return `<div class="beat ${b.type} ${S.sel.id===b.id?'sel':''}" draggable="true" data-a="sel" data-k="beat" data-id="${b.id}" data-drag="${i}">
     <span class="grip" title="Ziehen zum Umsortieren">${ic('grip')}</span><span class="no">${i+1}</span>
     <div><div class="tt">${ic(TYPES[b.type].i)} ${h(b.title)}${i===0?' <span class="pill acc">Einstieg</span>':''}</div><div class="meta">
-      <span class="chip">${ic('clock',12)}${b.min} min</span>${b.map?`<span class="chip">${ic('map',12)}${MAPS[b.map].n}</span>`:''}${d?`<span class="chip" style="color:var(--${d.cls})">${ic('sword',12)}${d.l}, ${d.xp} EP</span>`:''}${b.music?`<span class="chip">${ic('music',12)}${h(b.music)}</span>`:''}${b.handouts.length?`<span class="chip">${ic('scroll',12)}${b.handouts.length} Handout</span>`:''}${b.dark?`<span class="chip">${ic('moon',12)}dunkel</span>`:''}</div></div>
+      <span class="chip">${ic('clock',12)}${b.min} min</span>${b.map?`<span class="chip">${ic('map',12)}${MAPS[b.map].n}</span>`:''}${d?`<span class="chip" style="color:var(--${d.cls})">${ic('sword',12)}${d.l}, ${d.xp} EP</span>`:''}${b.music?`<span class="chip">${ic('music',12)}${h(b.music)}</span>`:''}${b.handouts.length?`<span class="chip">${ic('scroll',12)}${b.handouts.length} Handout</span>`:''}${b.dark?`<span class="chip">${ic('moon',12)}dunkel</span>`:''}${b.place&&R[b.place]?`<span class="chip">${ic('pin',12)}${h(R[b.place].name)}</span>`:''}${D.edges.filter(e=>e.from===b.id&&R[e.to]).map(e=>`<span class="chip" style="color:var(--accent)">${ic('arrow',12)}${h(R[e.to].title)}</span>`).join('')}</div></div>
     <span class="row" style="gap:0;flex-wrap:nowrap"><button class="iconbtn" data-a="move" data-id="${b.id}" data-v="-1" title="Nach oben">${ic('up')}</button><button class="iconbtn" data-a="move" data-id="${b.id}" data-v="1" title="Nach unten">${ic('down')}</button><button class="iconbtn" data-a="delBeat" data-id="${b.id}" title="Szene löschen">${ic('trash')}</button></span></div>`}).join('');
   const secrets=s.secrets.map(x=>{const w=x.imp&&x.src.length<3;return `<div class="secret ${x.rev?'rev':''} ${S.sel.id===x.id?'sel':''}" data-a="sel" data-k="secret" data-id="${x.id}">
     <span style="color:var(--${x.imp?'accent':'faint'})">${ic(x.imp?'star':'key')}</span><div><span class="tx">${h(x.text)}</span><div class="chips" style="margin-top:3px"><span class="chip" style="${w?'color:var(--warn);border-color:var(--warn)':''}" title="${w?'Wichtige Erkenntnisse brauchen drei Wege, auf denen die Gruppe sie finden kann.':'Stellen, an denen die Gruppe das erfahren kann'}">${x.src.length} ${x.src.length===1?'Quelle':'Quellen'}${w?', zu wenig':''}</span>${x.from?`<span class="chip">übernommen aus Session ${R[x.from].no}</span>`:''}</div></div>
@@ -370,7 +431,7 @@ function vSession(){
 
 function linkSelect(id,field,types,label){const cur=R[id][field];const opts=D.ents.filter(e=>types.includes(e.type)&&!cur.includes(e.id));return `<select data-add="${id}.${field}" id="add-${id}-${field}" aria-label="${label}" style="width:auto;max-width:150px"><option value="">+ ${label}</option>${opts.map(e=>`<option value="${e.id}">${h(e.name)}</option>`).join('')}</select>`}
 function vProps(s){
-  const o=R[S.sel.id];
+  const o=R[S.sel.id];s=s||owner(S.sel.id)||{beats:D.pool,secrets:[]};
   if(!o||!(s.beats.includes(o)||s.secrets.includes(o)))return '<span class="dim">Wähle eine Szene oder ein Geheimnis.</span>';
   if(S.sel.k==='secret'){const all=[...s.beats.map(b=>[b.id,b.title,'map']),...D.ents.filter(e=>e.type!=='fraktion').map(e=>[e.id,e.name,ETYPES[e.type].i])];
     return `<h3>${ic('key')}Geheimnis</h3><label class="f">Text<textarea id="xt" data-b="${o.id}.text">${h(o.text)}</textarea></label><label class="c"><input type="checkbox" id="xi" data-b="${o.id}.imp" ${o.imp?'checked':''}>Wichtig für die Handlung</label>
@@ -380,6 +441,11 @@ function vProps(s){
   return `<h3>${ic(TYPES[o.type].i)}Szene</h3>
   <label class="f">Titel<input type="text" id="bt" data-b="${o.id}.title" value="${h(o.title)}"></label>
   <div class="g2"><label class="f">Art<select id="bty" data-b="${o.id}.type">${Object.entries(TYPES).map(([k,v])=>`<option value="${k}" ${o.type===k?'selected':''}>${v.l}</option>`).join('')}</select></label><label class="f">Dauer in Minuten<input type="number" id="bm" min="5" step="5" data-b="${o.id}.min" value="${o.min}"></label></div>
+  <label class="f">Ort auf der Weltkarte<select id="bpl" data-b="${o.id}.place"><option value="">kein Ort</option>${D.ents.filter(e=>e.type==='ort').map(e=>`<option value="${e.id}" ${o.place===e.id?'selected':''}>${h(e.name)}</option>`).join('')}</select></label>
+  <h3>${ic('arrow')}Beziehungen</h3>
+  ${D.edges.filter(e=>e.from===o.id&&R[e.to]).map(e=>`<div class="row small" style="flex-wrap:nowrap"><span class="dim">${EK[e.kind]}</span><span class="sp"><b>${h(R[e.to].title)}</b></span><button class="iconbtn" data-a="delEdge" data-id="${e.id}" title="Beziehung löschen">${ic('x',12)}</button></div>`).join('')}
+  ${D.edges.filter(e=>e.to===o.id&&R[e.from]).map(e=>`<div class="row small dim" style="flex-wrap:nowrap"><span>kommt von</span><span class="sp">${h(R[e.from].title)}${e.kind!=='next'?' ('+EK[e.kind]+')':''}</span></div>`).join('')}
+  <select data-edge="${o.id}" id="addedge" aria-label="Beziehung hinzufügen"><option value="">+ führt zu …</option>${allBeats().filter(x=>x.id!==o.id&&!D.edges.some(e=>e.from===o.id&&e.to===x.id)).map(x=>`<option value="${x.id}">${h(x.title)}</option>`).join('')}</select>
   <h3>${ic('tv')}Was der TV zeigt</h3>
   <label class="f">Karte<select id="bmap" data-b="${o.id}.map"><option value="">keine, nur Erzählung</option>${Object.entries(MAPS).map(([k,v])=>`<option value="${k}" ${o.map===k?'selected':''}>${v.n}</option>`).join('')}</select></label>
   ${o.map?`<div class="map" style="background:${MAPS[o.map].css}">${o.dark?'<div class="fog"></div>':''}</div>`:''}
@@ -393,7 +459,76 @@ function vProps(s){
   ${d?`<div class="meter ${d.cls}"><i style="width:${d.pct}%"></i></div><div class="small dim"><b style="color:var(--${d.cls})">${d.l}</b>: ${d.xp} EP. Budget der Gruppe: leicht ${B.low}, mittel ${B.mod}, schwer ${B.high}.</div>`:'<span class="small dim">Ohne Kreaturen ist die Szene kampflos.</span>'}
   <h3>${ic('scroll')}Handouts</h3><div class="chips">${o.handouts.map(id=>entChip(id,o.id+'.handouts')).join('')}${linkSelect(o.id,'handouts',['handout'],'Handout')}</div>
   <h3>${ic('user')}Verknüpft mit</h3><div class="chips">${o.links.map(id=>entChip(id,o.id+'.links')).join('')}${linkSelect(o.id,'links',['npc','ort','fraktion','item'],'Eintrag')}</div>
-  ${s.secrets.some(x=>x.src.includes(o.id))?`<h3>${ic('key')}Hier auffindbar</h3>${s.secrets.filter(x=>x.src.includes(o.id)).map(x=>`<div class="small dim">${h(x.text)}</div>`).join('')}`:''}`}
+  ${s.secrets&&s.secrets.some(x=>x.src.includes(o.id))?`<h3>${ic('key')}Hier auffindbar</h3>${s.secrets.filter(x=>x.src.includes(o.id)).map(x=>`<div class="small dim">${h(x.text)}</div>`).join('')}`:''}`}
+
+// ---------- Board ----------
+function kcard(b,badge){const d=diff(b),o=owner(b.id);return `<div class="kcard ${b.type} ${S.sel.id===b.id?'sel':''} ${b.state}" draggable="true" data-kdrag="${b.id}" data-a="sel" data-k="beat" data-id="${b.id}"><b>${ic(TYPES[b.type].i,13)} ${h(b.title)}</b><div class="chips"><span class="chip">${ic('clock',12)}${b.min}</span>${badge?`<span class="chip" style="color:var(--accent)">${o?'Session '+o.no:'Pool'}</span>`:`<span class="chip">${PREP[prepOf(b)]}</span>`}${b.place&&R[b.place]?`<span class="chip">${ic('pin',12)}${h(R[b.place].name)}</span>`:''}${d?`<span class="chip" style="color:var(--${d.cls})">${ic('sword',12)}${d.l}</span>`:''}${D.edges.some(e=>e.from===b.id||e.to===b.id)?`<span class="chip" title="Hat Beziehungen im Szenenplan">${ic('arrow',12)}${D.edges.filter(e=>e.from===b.id||e.to===b.id).length}</span>`:''}</div></div>`}
+function vBoard(){
+  let cols;
+  if(S.kmode==='session')cols=[{k:'pool',t:'Ideenpool',sub:'noch keiner Session zugeordnet',L:D.pool},...D.sessions.filter(s=>s.status!=='gespielt').map(s=>{const m=s.beats.reduce((a,b)=>a+ +b.min,0);return {k:s.id,t:'Session '+s.no,sub:h(s.title)+' · '+m+'/'+D.evening+' min',L:s.beats,over:m>D.evening}}),{k:'new',t:'Neue Session',sub:'Karte hier ablegen',L:[]}];
+  else cols=Object.entries(PREP).map(([k,t])=>({k,t,sub:{idee:'nur ein Titel',entwurf:'in Arbeit',bereit:'spielfertig',done:'am Tisch gewesen'}[k],L:allBeats().filter(b=>prepOf(b)===k)}));
+  const board=`<div class="kan">${cols.map(c=>`<div class="kcol" data-kcol="${c.k}"><h3>${c.t}<span class="n">${c.L.length}</span></h3><span class="small" style="color:var(--${c.over?'crit':'faint'})">${c.sub}</span>${c.L.map(b=>kcard(b,S.kmode!=='session')).join('')}</div>`).join('')}</div>`;
+  return `<div class="dock c2"><section class="pane mid"><div class="pb" data-sc="bm">${board}</div></section>${pane('Eigenschaften','list',vProps(),'','props')}</div>`}
+
+// ---------- Szenenplan ----------
+const NW=190,NH=60;
+function edgePath(a,b){
+  if(b.gx>=a.gx+NW-10){const x1=a.gx+NW,y1=a.gy+NH/2,x2=b.gx,y2=b.gy+NH/2,dx=Math.max(50,Math.abs(x2-x1)/2);return {d:`M${x1},${y1} C${x1+dx},${y1} ${x2-dx},${y2} ${x2-4},${y2}`,mx:(x1+x2)/2,my:(y1+y2)/2}}
+  const up=b.gy<a.gy,x1=a.gx+NW/2,y1=up?a.gy:a.gy+NH,x2=b.gx+NW/2,y2=up?b.gy+NH+4:b.gy-4,dy=Math.max(40,Math.abs(y2-y1)/2)*(up?-1:1);
+  return {d:`M${x1},${y1} C${x1},${y1+dy} ${x2},${y2-dy} ${x2},${y2}`,mx:(x1+x2)/2,my:(y1+y2)/2}}
+function drawEdges(temp){const svg=document.getElementById('gsvg');if(!svg)return;
+  let o='<defs>'+['dim','arcane','warn','accent'].map(c=>`<marker id="ar-${c}" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--${c})"/></marker>`).join('')+'</defs>';
+  D.edges.forEach(e=>{const a=R[e.from],b=R[e.to];if(!a||!b)return;const p=edgePath(a,b),sel=S.edge===e.id,c=sel?'accent':{next:'dim',clue:'arcane',alt:'warn'}[e.kind];
+    o+=`<path class="edge ${e.kind} ${sel?'sel':''}" d="${p.d}" marker-end="url(#ar-${c})"/>${e.kind!=='next'?`<text class="elabel" x="${p.mx}" y="${p.my-6}" text-anchor="middle">${EK[e.kind]}</text>`:''}<path class="edgehit" d="${p.d}" data-a="selEdge" data-id="${e.id}"><title>${EK[e.kind]}: anklicken zum Bearbeiten</title></path>`});
+  if(temp)o+=`<path class="edge" style="stroke:var(--accent)" d="M${temp.x1},${temp.y1} L${temp.x2},${temp.y2}"/>`;
+  svg.innerHTML=o}
+function layoutTree(){const B=allBeats(),ids=new Set(B.map(b=>b.id)),depth={};
+  const E=D.edges.filter(e=>ids.has(e.from)&&ids.has(e.to));
+  B.forEach(b=>depth[b.id]=0);
+  for(let i=0;i<B.length;i++)E.forEach(e=>{if(depth[e.to]<depth[e.from]+1&&depth[e.from]<B.length)depth[e.to]=depth[e.from]+1});
+  const linked=new Set(E.flatMap(e=>[e.from,e.to])),rows={};let loose=0;
+  const maxRow=()=>Math.max(0,...Object.values(rows));
+  B.filter(b=>linked.has(b.id)).forEach(b=>{const d=depth[b.id];rows[d]=(rows[d]||0);b.gx=40+d*250;b.gy=40+rows[d]*110;rows[d]++});
+  const y0=40+maxRow()*110+50;
+  B.filter(b=>!linked.has(b.id)).forEach(b=>{b.gx=40+(loose%5)*250;b.gy=y0+Math.floor(loose/5)*90;loose++})}
+function vGraph(){
+  const B=allBeats(),inc=id=>D.edges.filter(e=>e.to===id&&R[e.from]).length,out=id=>D.edges.filter(e=>e.from===id&&R[e.to]).length;
+  const loose=B.filter(b=>!inc(b.id)&&!out(b.id)),single=B.filter(b=>inc(b.id)===1),dead=B.filter(b=>inc(b.id)&&!out(b.id));
+  const li=(L,t)=>L.length?`<h3>${t}<span class="n">${L.length}</span></h3><div class="list">${L.map(b=>`<button class="it" data-a="sel" data-k="beat" data-id="${b.id}">${ic(TYPES[b.type].i)}<span class="t">${h(b.title)}</span></button>`).join('')}</div>`:'';
+  const left=`<h3>Legende</h3><div class="small dim" style="display:flex;flex-direction:column;gap:4px"><span><b style="color:var(--dim)">━━▶</b> führt zu</span><span><b style="color:var(--arcane)">╍╍▶</b> Hinweis auf</span><span><b style="color:var(--warn)">┅┅▶</b> Ausweichweg</span></div>
+  ${li(loose,'Ohne Verbindung')}${li(single,'Nur ein Weg hinein')}${li(dead,'Endpunkte')}
+  <span class="small dim">Faustregel: Zu jeder Szene, die die Gruppe erreichen soll, führen besser mehrere Wege. Dann hängt der Abend nicht an einer einzigen Probe.</span>`;
+  const nodes=B.map(b=>{const o=owner(b.id);return `<div class="node ${b.type} ${S.sel.id===b.id&&!S.edge?'sel':''} ${b.state}" data-node="${b.id}" style="left:${b.gx}px;top:${b.gy}px"><b>${h(b.title)}</b><div class="chips"><span class="chip" style="${o?'color:var(--accent)':''}">${o?'Session '+o.no:'Pool'}</span><span class="chip">${b.min} min</span></div><span class="port" data-port="${b.id}" title="Ziehen, um eine Beziehung zu einer anderen Szene anzulegen"></span></div>`}).join('');
+  const e=R[S.edge];
+  const right=e&&R[e.from]&&R[e.to]?`<h3>${ic('arrow')}Beziehung</h3><div><b>${h(R[e.from].title)}</b><div class="dim small">${EK[e.kind]}</div><b>${h(R[e.to].title)}</b></div><label class="f">Art<select id="ek" data-b="${e.id}.kind">${Object.entries(EK).map(([k,v])=>`<option value="${k}" ${e.kind===k?'selected':''}>${v}</option>`).join('')}</select></label><label class="f">Bedingung oder Hinweis<input type="text" id="en2" data-b="${e.id}.note" value="${h(e.note||'')}" placeholder="z. B. wenn Skrik redet"></label><div class="row"><button class="btn" data-a="flipEdge" data-id="${e.id}">Richtung umkehren</button><button class="btn" data-a="delEdge" data-id="${e.id}">${ic('trash')}Löschen</button></div>`:vProps();
+  return `<div class="dock c3">${pane('Überblick','list',left,'','gl')}<section class="pane mid"><div class="graph" id="graph" data-sc="gm"><div class="area"><svg id="gsvg"></svg>${nodes}</div></div></section>${pane(e?'Beziehung':'Eigenschaften','list',right,'','props')}</div>`}
+
+// ---------- Weltkarte ----------
+function vMap(){
+  const orts=D.ents.filter(e=>e.type==='ort'),placed=orts.filter(e=>e.mx!=null),tray=orts.filter(e=>e.mx==null),sel=R[S.wsid];
+  const hot=sel?placesOf(sel):[];
+  let route='';
+  D.sessions.forEach(s=>{const P=placesOf(s).map(id=>R[id]).filter(p=>p&&p.mx!=null);if(P.length<2)return;const on=!sel||sel===s;
+    route+=`<polyline points="${P.map(p=>p.mx+','+p.my*0.625).join(' ')}" fill="none" stroke="var(--${on?'accent':'faint'})" stroke-width="${on&&sel?0.7:0.4}" ${s.status==='gespielt'?'':'stroke-dasharray="1.2 1.2"'} opacity="${on?1:.5}" stroke-linecap="round" stroke-linejoin="round"/>`});
+  const pins=placed.map(p=>{const nums=D.sessions.filter(s=>placesOf(s).includes(p.id));return `<div class="wpin ${hot.includes(p.id)?'hot':''} ${S.wpid===p.id?'sel':''} ${D.partyAt===p.id?'party':''}" data-pin="${p.id}" style="left:${p.mx}%;top:${p.my}%"><span class="lab">${h(p.name)}${D.partyAt===p.id?' · Gruppe':''}</span><span class="dot"></span><span class="nums">${nums.map(s=>`<span class="snum ${s.status==='gespielt'?'':'p'} ${sel===s?'hot':''}" title="Session ${s.no}: ${h(s.title)}">${s.no}</span>`).join('')}</span></div>`}).join('');
+  const land=`<svg viewBox="0 0 100 62.5" preserveAspectRatio="none"><rect width="100" height="62.5" fill="#2c3327"/>
+    <path d="M0,0H100V14C80,10 62,20 48,12 30,4 14,16 0,10z" fill="#3b3f45"/><path d="M58,22C66,16 86,18 96,26 100,34 92,40 80,38 68,36 60,34 58,22z" fill="#3a2a24"/><path d="M66,26C74,24 84,26 88,31" stroke="#f2590d" stroke-width=".9" fill="none" opacity=".8"/>
+    <path d="M4,36C14,30 30,34 34,44 30,56 12,58 4,50z" fill="#35452b"/><path d="M40,40C52,36 60,44 56,54 48,60 40,54 40,40z" fill="#35452b"/>
+    <path d="M52,12C50,22 44,26 42,32 40,40 30,46 26,62.5" stroke="#2a6a94" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+    <path d="M0,46C10,42 18,42 24,38 32,34 40,30 52,24 62,20 70,24 78,24" stroke="#8a7a58" stroke-width=".5" fill="none" stroke-dasharray="1.5 1"/>
+    ${[[18,8],[30,5],[44,8],[62,9],[76,7],[88,9]].map(([x,y])=>`<path d="M${x-3},${y+4}L${x},${y-2}L${x+3},${y+4}z" fill="#555a62" stroke="#777" stroke-width=".2"/>`).join('')}
+    <text x="12" y="59" font-size="2.2" fill="#8a7a58" font-family="Georgia,serif" font-style="italic">Erzstraße</text><text x="29" y="60" font-size="2.2" fill="#5d9cc4" font-family="Georgia,serif" font-style="italic">Graufluss</text>
+    ${route}</svg>`;
+  const left=`<h3>Route zeigen</h3><div class="list"><button class="it ${!sel?'sel':''}" data-a="wses" data-v="">${ic('map')}<span class="t">Alle Sessions</span></button>${D.sessions.map(s=>`<button class="it ${sel===s?'sel':''}" data-a="wses" data-v="${s.id}"><span class="snum ${s.status==='gespielt'?'':'p'}">${s.no}</span><span class="t">${h(s.title)}<small>${placesOf(s).map(id=>R[id]?R[id].name:'').join(' → ')||'noch kein Ort'}</small></span></button>`).join('')}</div>
+  <h3>Ablage<span class="n">Orte ohne Position</span></h3><div class="tray">${tray.map(p=>`<span class="chip" draggable="true" data-tray="${p.id}">${ic('pin',12)}${h(p.name)}</span>`).join('')||'<span class="small dim">Alle Orte liegen auf der Karte.</span>'}</div>
+  <span class="small dim">Durchgezogen: gespielt. Gestrichelt: geplant. Grüne Nadel: dort steht die Gruppe.</span>`;
+  const p=R[S.wpid];let right='<span class="dim">Wähle eine Nadel.</span>';
+  if(p){const B=[...D.sessions.flatMap(s=>s.beats.filter(b=>b.place===p.id).map(b=>[b,s])),...D.pool.filter(b=>b.place===p.id).map(b=>[b,null])];
+    right=`<h3>${ic('pin')}${h(p.name)}</h3><span class="dim small">${h(p.sum)}</span>${p.secret?`<div class="gm small"><span class="tag">Nur Spielleiter</span><div>${h(p.secret)}</div></div>`:''}
+    <h3>Szenen an diesem Ort<span class="n">${B.length}</span></h3><div class="list">${B.map(([b,s])=>`<button class="it" data-a="openBeat" data-id="${b.id}">${ic(TYPES[b.type].i)}<span class="t">${h(b.title)}<small>${s?'Session '+s.no:'Ideenpool'}</small></span></button>`).join('')||'<span class="small dim">Noch keine.</span>'}</div>
+    <h3>Besucht in</h3><div class="chips">${D.sessions.filter(s=>placesOf(s).includes(p.id)).map(s=>`<span class="chip" data-a="goSession" data-id="${s.id}">Session ${s.no}</span>`).join('')||'<span class="small dim">noch nie</span>'}</div>
+    <div class="row"><button class="btn" data-a="goEnt" data-id="${p.id}">${ic('arrow')}Eintrag öffnen</button><button class="btn" data-a="newPoolAt" data-id="${p.id}">${ic('plus')}Szene hier</button><button class="btn" data-a="unpin" data-id="${p.id}">Von der Karte nehmen</button></div>`}
+  return `<div class="dock c3">${pane('Sessions','cal',left,'','ml')}<section class="pane mid"><div class="pb" data-sc="mm"><div class="world" id="world">${land}${pins}</div></div></section>${pane('Ort','pin',right,'','mr')}</div>`}
 
 // ---------- Welt ----------
 function mentions(id){const out=[];D.sessions.forEach(s=>{if(s.beats.some(b=>b.links.includes(id)||b.handouts.includes(id))||s.secrets.some(x=>x.src.includes(id)))out.push(s)});return out}
@@ -420,7 +555,7 @@ function vWorld(){
 // ---------- Quests ----------
 function vQuests(){
   const cols=[['geruecht','Gerüchte und Aufhänger'],['aktiv','Aktiv'],['erledigt','Erledigt']];
-  return `<div class="dock c1"><section class="pane mid"><div class="pb" data-sc="qm"><div class="board">${cols.map(([k,l],ci)=>`<div class="col"><h3>${l}<span class="n">${D.quests.filter(q=>q.st===k).length}</span></h3>${D.quests.filter(q=>q.st===k).map(q=>`<div class="card">
+  return `<div class="dock c1"><section class="pane mid"><div class="pb" data-sc="qm"><div class="board">${cols.map(([k,l],ci)=>`<div class="col" data-qcol="${k}"><h3>${l}<span class="n">${D.quests.filter(q=>q.st===k).length}</span></h3>${D.quests.filter(q=>q.st===k).map(q=>`<div class="card" draggable="true" data-qdrag="${q.id}" style="cursor:grab">
     <input type="text" id="qn-${q.id}" data-b="${q.id}.name" value="${h(q.name)}" style="font-weight:600" aria-label="Name der Quest">
     <textarea id="qt-${q.id}" data-b="${q.id}.text" placeholder="Worum geht es?" style="min-height:40px">${h(q.text)}</textarea>
     ${q.obj.map((o,i)=>`<label class="c small"><input type="checkbox" data-obj="${q.id}" value="${i}" ${o.d?'checked':''}><span style="${o.d?'text-decoration:line-through;color:var(--faint)':''}">${h(o.t)}</span></label>`).join('')}
@@ -444,6 +579,9 @@ function vConcept(){return `<div class="dock c1"><section class="pane mid"><div 
 <p>Der Leitgedanke: Vorbereitung ist nur etwas wert, wenn sie am Tisch einen Klick entfernt ist. Deshalb erscheint der geplante Ablauf unter „Spiel leiten“ als Panel, und jede Szene bringt Karte, Licht, Wetter, Musik, Begegnung und Handouts mit.</p></div>
 <div style="overflow-x:auto"><table><tr><th>Baustein</th><th>Was er tut</th><th>Vorbild</th></tr>
 <tr><td><b>Ablaufplan</b></td><td>Geordnete Szenen mit Art, Dauer, Vorlesetext und Notizen. Zeitbudget für den Abend.</td><td>Fantasy Grounds (Story-Einträge als Kette), Alchemy (Szene bündelt Bild, Musik, Kampf)</td></tr>
+<tr><td><b>Board</b></td><td>Szenen als Karten. Spalten sind Ideenpool und Sessions, umschaltbar auf den Stand der Vorbereitung. Ziehen ordnet zu und sortiert.</td><td>Trello- und Notion-Vorlagen für Spielleiter, Kanka</td></tr>
+<tr><td><b>Szenenplan</b></td><td>Szenen als Knoten, Beziehungen als Pfeile in drei Arten. Per Ziehen verbinden, automatisch als Baum anordnen. Am Tisch erscheinen die Pfeile als „Von hier aus weiter“.</td><td>Knotenbasiertes Szenario (The Alexandrian), Obsidian Canvas, LegendKeeper Boards</td></tr>
+<tr><td><b>Weltkarte</b></td><td>Orte als Nadeln, Sessions als nummerierte Marken, Route der Gruppe, aktueller Standort. Eine Nadel öffnet Ort und Szenen.</td><td>LegendKeeper Atlas, Kanka-Karten, Foundry Map Notes</td></tr>
 <tr><td><b>Acht Schritte</b></td><td>Fortschritt der Vorbereitung, aus dem Inhalt abgeleitet statt als Formular.</td><td>Lazy Dungeon Master (Sly Flourish)</td></tr>
 <tr><td><b>Geheimnisse</b></td><td>Pro Session, an keinen Ort gebunden. Aufgedeckt oder nicht. Offene wandern in die nächste Session.</td><td>Lazy DM, Drei-Hinweise-Regel (The Alexandrian)</td></tr>
 <tr><td><b>Begegnungen</b></td><td>Kreaturen aus dem Bestiarium, Schwierigkeit nach EP-Budget 2024. Ein Klick füllt die Initiative.</td><td>Fantasy Grounds Encounters, Monk’s Enhanced Journal</td></tr>
@@ -489,6 +627,7 @@ function vPlay(){
     ${b.read?`<div class="read"><span class="tag">Vorlesen</span><div>${h(b.read)}</div></div>`:''}
     ${b.notes?`<div class="gm"><span class="tag">Notizen</span><div>${h(b.notes)}</div></div>`:''}
     ${init||(b.enc.length?`<div class="card"><h3>${ic('sword')}Begegnung<span class="n" style="color:var(--${d.cls})">${d.l}, ${d.xp} EP</span><span class="sp"></span><button class="btn sm acc" data-a="startFight" data-id="${b.id}">Kampf starten</button></h3><div class="chips">${b.enc.map(e=>`<span class="chip">${e.n}× ${CREATURES[e.c].n}</span>`).join('')}</div><span class="small dim">Stellt die Figuren auf die Karte und würfelt Initiative für alle.</span></div>`:'')}
+    ${D.edges.some(e=>e.from===b.id&&R[e.to])?`<div class="sec"><h3>${ic('arrow')}Von hier aus weiter</h3><div class="row">${D.edges.filter(e=>e.from===b.id&&R[e.to]).map(e=>`<button class="btn" data-a="pJump" data-id="${e.to}">${ic('arrow')}<span>${h(R[e.to].title)}<span class="dim small"> · ${EK[e.kind]}${e.note?', '+h(e.note):''}${owner(e.to)===s?'':' · aus dem Pool'}</span></span></button>`).join('')}</div></div>`:''}
     ${b.handouts.length?`<div class="sec"><h3>${ic('scroll')}Handouts</h3>${b.handouts.map(id=>`<div class="row" style="flex-wrap:nowrap"><span class="sp">${h(R[id].name)}</span><button class="btn sm ${P.tv.k==='handout'&&P.tv.id===id?'live':''}" data-a="tvHandout" data-id="${id}">${ic('tv',12)}${P.tv.k==='handout'&&P.tv.id===id?'läuft':'Auf TV'}</button></div>`).join('')}</div>`:''}
     ${b.links.length?`<div class="sec"><h3>${ic('user')}Hier anwesend</h3>${b.links.map(id=>R[id]).filter(Boolean).map(e=>`<div class="card"><div class="row">${ic(ETYPES[e.type].i)}<b>${h(e.name)}</b></div><span class="small dim">${h(e.sum)}</span>${e.secret?`<div class="gm small"><span class="tag">Nur Spielleiter</span><div>${h(e.secret)}</div></div>`:''}</div>`).join('')}</div>`:''}`;
   const here=s.secrets.filter(x=>x.src.includes(b.id)||b.links.some(l=>x.src.includes(l))||b.handouts.some(l=>x.src.includes(l)));
@@ -517,16 +656,28 @@ function vDialog(){const s=R[S.dlg.sid], n=nextSession(s), open=s.secrets.filter
 function toast(t){const e=document.getElementById('toast');e.textContent=t;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('show'),2600)}
 const log=t=>S.play.log.push(t);
 function newSession(){const no=Math.max(...D.sessions.map(s=>s.no))+1;const s={id:nid('s'),no,title:'Noch ohne Titel',date:'',day:D.day,status:'entwurf',xp:0,recap:'',pcCheck:false,notes:'',beats:[],secrets:[],loot:[]};D.sessions.push(s);return s}
-const mkBeat=(type,title,min=20)=>({id:nid('b'),title,type,min,map:'',dark:false,weather:'',music:'',read:'',notes:'',enc:[],handouts:[],links:[],state:''});
+const mkBeat=(type,title,min=20)=>({id:nid('b'),place:'',gx:60+Math.random()*300,gy:560+Math.random()*120,prep:'idee',title,type,min,map:'',dark:false,weather:'',music:'',read:'',notes:'',enc:[],handouts:[],links:[],state:''});
 const A={
   ws(v){S.ws=v}, tab(v){S.ws='camp';S.tab=v},
   goSession(_,id){S.ws='camp';S.tab='session';S.sid=id;const s=R[id];S.sel=s.beats[0]?{k:'beat',id:s.beats[0].id}:{k:'',id:''}},
-  sel(_,id,el){S.sel={k:el.dataset.k,id}},
+  sel(_,id,el){S.sel={k:el.dataset.k,id};S.edge=''},
+  noop(){}, kmode(v){S.kmode=v},
+  newPool(){const b=mkBeat('explore','Neue Szenenidee');D.pool.push(b);S.sel={k:'beat',id:b.id};S.edge=''},
+  newPoolAt(_,id){const b=mkBeat('explore','Neue Szene: '+R[id].name);b.place=id;D.pool.push(b);S.sel={k:'beat',id:b.id};S.tab='board';toast('Im Ideenpool angelegt')},
+  openBeat(_,id){S.sel={k:'beat',id};S.edge='';const o=owner(id);if(o){S.sid=o.id;S.tab='session'}else S.tab='board'},
+  layout(){layoutTree();toast('Nach Abhängigkeiten angeordnet')},
+  selEdge(_,id){S.edge=id},
+  delEdge(_,id){id=id||S.edge;D.edges=D.edges.filter(e=>e.id!==id);if(S.edge===id)S.edge=''},
+  flipEdge(_,id){const e=R[id];[e.from,e.to]=[e.to,e.from]},
+  wses(v){S.wsid=v},
+  partyHere(){D.partyAt=S.wpid;toast('Die Gruppe steht jetzt hier: '+R[S.wpid].name)},
+  unpin(_,id){R[id].mx=R[id].my=null},
+  pJump(_,id){const a=activeSession();if(owner(id)!==a){const b=takeBeat(id),i=a.beats.findIndex(x=>x.id===S.play.bid);a.beats.splice(i+1,0,b);toast('Szene aus dem Pool in den Ablauf geholt')}S.play.bid=id},
   newSession(){const s=newSession();S.sid=s.id;S.tab='session';S.sel={k:'',id:''};toast('Session '+s.no+' angelegt')},
   newBeat(v){const s=ses();if(s.status==='gespielt')return toast('Diese Session ist schon gespielt');const b=mkBeat(v,'Neue '+(v==='combat'?'Begegnung':v==='social'?'Unterhaltung':'Szene'));s.beats.push(b);if(s.status==='entwurf')s.status='geplant';S.sel={k:'beat',id:b.id}},
   template(){const s=ses();if(s.status==='gespielt')return toast('Diese Session ist schon gespielt');[['explore','Eingang und Wächter'],['social','Rätsel oder Rollenspiel'],['explore','Rückschlag oder Falle'],['combat','Höhepunkt'],['story','Belohnung und Wendung']].forEach(([t,n])=>s.beats.push(mkBeat(t,n,30)));s.status='geplant';toast('Fünf Szenen eingefügt')},
   move(v,id){const s=ses(),i=s.beats.findIndex(b=>b.id===id),j=i+ +v;if(j<0||j>=s.beats.length)return;s.beats.splice(j,0,s.beats.splice(i,1)[0])},
-  delBeat(_,id){const s=ses();s.beats=s.beats.filter(b=>b.id!==id);s.secrets.forEach(x=>x.src=x.src.filter(y=>y!==id))},
+  delBeat(_,id){const s=ses();s.beats=s.beats.filter(b=>b.id!==id);D.edges=D.edges.filter(e=>e.from!==id&&e.to!==id);s.secrets.forEach(x=>x.src=x.src.filter(y=>y!==id))},
   pcCheck(){const s=ses();s.pcCheck=!s.pcCheck},
   addSecret(){const i=document.getElementById('newsecret');if(!i.value.trim())return;const x={id:nid('x'),text:i.value.trim(),imp:false,rev:false,src:[],from:''};ses().secrets.push(x);S.sel={k:'secret',id:x.id}},
   delSecret(_,id){const s=ses();s.secrets=s.secrets.filter(x=>x.id!==id)},
@@ -537,7 +688,7 @@ const A={
   goEnt(_,id){const e=R[id];if(!e||!e.type||!ETYPES[e.type])return;S.ws='camp';S.tab='world';S.etype=e.type;S.eid=id;S.q=''},
   etype(v){S.etype=v;S.q='';const f=D.ents.find(e=>e.type===v);S.eid=f?f.id:''},
   selEnt(_,id){S.eid=id},
-  newEnt(v){const e={id:nid('e'),type:v,name:'Neuer '+ETYPES[v].one,sum:'',secret:'',tags:'',links:[],known:false};D.ents.push(e);S.etype=v;S.eid=e.id;S.q=''},
+  newEnt(v,_,el){const e={id:nid('e'),type:v,name:'Neuer '+ETYPES[v].one,sum:'',secret:'',tags:'',links:[],known:false};D.ents.push(e);if(el&&el.dataset.stay)return toast('Neuer Ort liegt in der Ablage');S.etype=v;S.eid=e.id;S.q=''},
   delEnt(_,id){D.ents=D.ents.filter(e=>e.id!==id);D.ents.forEach(e=>e.links=e.links.filter(x=>x!==id));D.sessions.forEach(s=>{s.beats.forEach(b=>{b.links=b.links.filter(x=>x!==id);b.handouts=b.handouts.filter(x=>x!==id)});s.secrets.forEach(x=>x.src=x.src.filter(y=>y!==id))});S.eid=''},
   newQuest(){D.quests.push({id:nid('q'),name:'Neue Quest',st:'geruecht',giver:'',reward:'',text:'',obj:[]})},
   qMove(v,id){R[id].st=v},
@@ -564,6 +715,7 @@ const A={
   closeDlg(){S.dlg=null},
   confirmEnd(){const s=R[S.dlg.sid];let n=nextSession(s)||newSession();const val=c=>[...document.querySelectorAll('.'+c+':checked')].map(e=>e.value);
     const xs=val('co-x'),bs=val('co-b'),fs=val('co-f');
+    s.places=[...new Set(s.beats.filter(b=>b.state==='done').map(b=>b.place).filter(p=>R[p]))];if(s.places.length)D.partyAt=s.places[s.places.length-1];
     s.recap=document.getElementById('dlg-recap').value;s.xp=s.beats.filter(b=>b.state==='done').reduce((a,b)=>a+encXp(b),0);
     s.secrets.filter(x=>xs.includes(x.id)).forEach(x=>n.secrets.push({...x,id:nid('x'),from:s.id,src:[...x.src]}));
     s.secrets=s.secrets.filter(x=>x.rev);
@@ -584,6 +736,7 @@ document.addEventListener('change',e=>{const t=e.target,d=t.dataset;
   if(d.b){const [id,f]=d.b.split('.');R[id][f]=t.type==='checkbox'?t.checked:t.type==='number'?Math.max(0,+t.value||0):t.value}
   else if(d.add){if(!t.value)return;const [id,f]=d.add.split('.');R[id][f].push(t.value)}
   else if(d.enc){if(!t.value)return;const b=R[d.enc],x=b.enc.find(e=>e.c===t.value);x?x.n++:b.enc.push({c:t.value,n:1});if(b.type!=='combat')b.type='combat'}
+  else if(d.edge){if(!t.value)return;D.edges.push({id:nid('k'),from:d.edge,to:t.value,kind:'next'})}
   else if(d.src){const x=R[d.src];t.checked?x.src.push(t.value):x.src=x.src.filter(y=>y!==t.value)}
   else if(d.obj){R[d.obj].obj[+t.value].d=t.checked}
   else if(d.rev){R[d.rev].rev=t.checked;if(t.checked)log('Aufgedeckt: '+R[d.rev].text)}
@@ -593,7 +746,42 @@ document.addEventListener('change',e=>{const t=e.target,d=t.dataset;
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&S.dlg){S.dlg=null;return render()}
   const t=e.target;if(e.key==='Enter'&&t.dataset&&t.dataset.enter){e.preventDefault();const id=t.id;A[t.dataset.enter](t.dataset.v,t.dataset.id,t);render();const n=document.getElementById(id);if(n){n.value='';n.focus()}}});
 document.addEventListener('input',e=>{if(e.target.dataset.q!==undefined){S.q=e.target.value;render();const n=document.getElementById('wq');n.focus();n.setSelectionRange(n.value.length,n.value.length)}});
-let dragFrom=null;
+let dragFrom=null,kdrag=null,qdrag=null,tdrag=null;
+const clr=()=>document.querySelectorAll('.over').forEach(x=>x.classList.remove('over'));
+document.addEventListener('dragstart',e=>{const t=e.target.closest&&e.target;if(!t||!t.dataset)return;
+  if(t.dataset.kdrag){kdrag=t.dataset.kdrag;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',kdrag)}
+  else if(t.dataset.qdrag){qdrag=t.dataset.qdrag;e.dataTransfer.setData('text/plain',qdrag)}
+  else if(t.dataset.tray){tdrag=t.dataset.tray;e.dataTransfer.setData('text/plain',tdrag)}});
+document.addEventListener('dragend',()=>{kdrag=qdrag=tdrag=dragFrom=null;clr()});
+document.addEventListener('dragover',e=>{const t=e.target.closest?e.target:null;if(!t)return;
+  if(kdrag){const c=t.closest('[data-kcol]');if(c){e.preventDefault();clr();(t.closest('[data-kdrag]')||c).classList.add('over')}}
+  else if(qdrag){const c=t.closest('[data-qcol]');if(c){e.preventDefault();clr();c.classList.add('over')}}
+  else if(tdrag&&t.closest('#world'))e.preventDefault()});
+document.addEventListener('drop',e=>{const t=e.target.closest?e.target:null;if(!t)return;
+  if(kdrag){const c=t.closest('[data-kcol]');if(!c)return;e.preventDefault();const k=c.dataset.kcol,card=t.closest('[data-kdrag]'),before=card&&card.dataset.kdrag!==kdrag?card.dataset.kdrag:null;
+    if(S.kmode==='prep'){const b=R[kdrag];if(k==='done')b.state='done';else{b.state='';b.prep=k}}
+    else{const b=takeBeat(kdrag);let L;if(k==='pool')L=D.pool;else if(k==='new'){const n=newSession();n.status='geplant';L=n.beats;toast('Session '+n.no+' angelegt')}else{L=R[k].beats;if(R[k].status==='entwurf')R[k].status='geplant'}
+      const i=before?L.findIndex(x=>x.id===before):-1;i>=0?L.splice(i,0,b):L.push(b)}
+    S.sel={k:'beat',id:kdrag};kdrag=null;render()}
+  else if(qdrag){const c=t.closest('[data-qcol]');if(!c)return;e.preventDefault();R[qdrag].st=c.dataset.qcol;qdrag=null;render()}
+  else if(tdrag){const w=t.closest('#world');if(!w)return;e.preventDefault();const r=w.getBoundingClientRect();R[tdrag].mx=Math.round((e.clientX-r.left)/r.width*100);R[tdrag].my=Math.round((e.clientY-r.top)/r.height*100);S.wpid=tdrag;tdrag=null;render()}});
+// Zeigergesten: Knoten und Nadeln verschieben, Beziehungen ziehen
+let pg=null;
+document.addEventListener('pointerdown',e=>{const t=e.target;if(!t.closest)return;
+  const port=t.closest('[data-port]'),node=t.closest('[data-node]'),pin=t.closest('[data-pin]');
+  if(port){const a=R[port.dataset.port];pg={k:'edge',from:a.id,x1:a.gx+NW,y1:a.gy+NH/2};e.preventDefault()}
+  else if(node){const b=R[node.dataset.node];pg={k:'node',b,el:node,sx:e.clientX,sy:e.clientY,ox:b.gx,oy:b.gy,moved:false};e.preventDefault()}
+  else if(pin){const p=R[pin.dataset.pin];pg={k:'pin',p,el:pin,moved:false,sx:e.clientX,sy:e.clientY};e.preventDefault()}});
+document.addEventListener('pointermove',e=>{if(!pg)return;
+  if(pg.k==='node'){const dx=e.clientX-pg.sx,dy=e.clientY-pg.sy;if(Math.abs(dx)+Math.abs(dy)>3)pg.moved=true;pg.b.gx=Math.max(0,Math.min(1500-NW,pg.ox+dx));pg.b.gy=Math.max(0,Math.min(820-NH,pg.oy+dy));pg.el.style.left=pg.b.gx+'px';pg.el.style.top=pg.b.gy+'px';drawEdges()}
+  else if(pg.k==='edge'){const r=document.querySelector('.graph .area').getBoundingClientRect();drawEdges({x1:pg.x1,y1:pg.y1,x2:e.clientX-r.left,y2:e.clientY-r.top});
+    document.querySelectorAll('.node.target').forEach(n=>n.classList.remove('target'));const n=document.elementFromPoint(e.clientX,e.clientY);const nn=n&&n.closest('[data-node]');if(nn&&nn.dataset.node!==pg.from)nn.classList.add('target')}
+  else if(pg.k==='pin'){if(Math.abs(e.clientX-pg.sx)+Math.abs(e.clientY-pg.sy)>3)pg.moved=true;if(!pg.moved)return;const r=document.getElementById('world').getBoundingClientRect();pg.p.mx=Math.max(2,Math.min(98,(e.clientX-r.left)/r.width*100));pg.p.my=Math.max(6,Math.min(98,(e.clientY-r.top)/r.height*100));pg.el.style.left=pg.p.mx+'%';pg.el.style.top=pg.p.my+'%'}});
+document.addEventListener('pointerup',e=>{if(!pg)return;const g=pg;pg=null;
+  if(g.k==='node'){S.sel={k:'beat',id:g.b.id};S.edge='';render()}
+  else if(g.k==='edge'){const n=document.elementFromPoint(e.clientX,e.clientY),nn=n&&n.closest('[data-node]');
+    if(nn&&nn.dataset.node!==g.from&&!D.edges.some(x=>x.from===g.from&&x.to===nn.dataset.node)){const k={id:nid('k'),from:g.from,to:nn.dataset.node,kind:'next'};D.edges.push(k);S.edge=k.id;toast('Beziehung angelegt. Art rechts wählen.')}render()}
+  else if(g.k==='pin'){g.p.mx=Math.round(g.p.mx);g.p.my=Math.round(g.p.my);S.wpid=g.p.id;render()}});
 document.addEventListener('dragstart',e=>{const b=e.target.closest&&e.target.closest('[data-drag]');if(b){dragFrom=+b.dataset.drag;e.dataTransfer.effectAllowed='move'}});
 document.addEventListener('dragover',e=>{const b=e.target.closest&&e.target.closest('[data-drag]');if(b&&dragFrom!==null){e.preventDefault();document.querySelectorAll('.beat.over').forEach(x=>x.classList.remove('over'));b.classList.add('over')}});
 document.addEventListener('drop',e=>{const b=e.target.closest&&e.target.closest('[data-drag]');if(b&&dragFrom!==null){e.preventDefault();const s=ses(),to=+b.dataset.drag;s.beats.splice(to,0,s.beats.splice(dragFrom,1)[0]);dragFrom=null;render()}});
